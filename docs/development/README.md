@@ -13,6 +13,13 @@ This directory contains:
 
 ## Available Documents
 
+### [2026-11-23: NetBox Platform MCP — the plan, what is built, and where to pick up](2026-11-23_netbox-platform-mcp-plan.md)
+**Parking note for the 27 October Platform MCP review's three levers while work moves to the web UI.** Lever 1 (result envelope) shipped and measured; lever 2 (three composite reads) designed down to where they live (the wrapper) and how generic (a resolve-list-aggregate engine with three presets); lever 3 (upstream 1.2.2 reconciliation, four local patches, three unfiled issues) unbuilt.
+**Key points:**
+- What the review verified about Platform MCP, Code Mode, `netboxlabs/skills` and `netbox-branching`, and what it rejected on evidence.
+- Code Mode and sandboxing: the June 2026 QuickJS spikes (mechanism works, model never used it, +13.7 % slower), the §15 re-trigger conditions, and the rule that any re-test must baseline against the composites, not the raw tools.
+- Pick-up order: coverage count → power-estate preset → ladder → inventory, change-log stats → full v5 → lever 3 → Code Mode only if a trigger holds.
+
 ### [2026-11-09: Result envelope with a silently-unfiltered detector](2026-11-09_result-envelope.md)
 **Every `netbox_get_objects` / `netbox_get_changelogs` result now starts with a header (`NETBOX_RESULT scope=... matched_count=N returned_count=M complete=...`), an `INCOMPLETE:` line with the next offset, and a `WARNING:` when a filtered call returned exactly the endpoint's unfiltered total** — the valid-key, dropped-value case the schema layer cannot see (the JSON-null bug that hid for two runs). First of the three levers from the 27 October Platform MCP review.
 **Key points:**
