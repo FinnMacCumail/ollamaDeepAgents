@@ -56,11 +56,11 @@
 ## Low Priority
 
 ### UI/UX
-- [ ] Create web interface (FastAPI + React)
+- [x] Create web interface (FastAPI + Nuxt; `src/web/` + `frontend/`, UI refresh 2026-11-23)
 - [ ] Implement query builder UI
 - [ ] Add visualization for query results
 - [ ] Create dashboard for metrics
-- [ ] Implement dark mode
+- [x] Implement dark mode (light / dark / system toggle in the web chat)
 
 ### DevOps
 - [ ] Create Docker image

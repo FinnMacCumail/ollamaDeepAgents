@@ -125,15 +125,18 @@ def create_app() -> FastAPI:
         n_ctx: int | None = cfg.n_ctx
         slot_busy = None
         cache_tokens = None
+        server = None
         if cfg.backend == "llamacpp":
             p = await probe(cfg.llama_base_url)
             if p.get("n_ctx"):
                 n_ctx = int(p["n_ctx"])
             slot_busy = p.get("slot_busy")
             cache_tokens = p.get("prompt_cache_tokens")
+            server = p.get("service")
         return StatusResponse(
             model=cfg.model_name,
             backend=cfg.backend,
+            server=server,
             n_ctx=n_ctx,
             compaction_trigger_tokens=int(COMPACTION_FRACTION * n_ctx) if n_ctx else None,
             slot_busy=slot_busy,

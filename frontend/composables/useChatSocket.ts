@@ -169,6 +169,25 @@ const pushNotice = (content: string) => {
   messages.value.push({ role: 'assistant', content, timestamp: nowIso(), kind: 'notice' })
 }
 
+/** Mark the question of a rolled-back turn so the transcript shows the model forgot it. */
+const markLastUserRolledBack = () => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const msg = messages.value[i]
+    if (msg.role === 'user' && !msg.kind) {
+      msg.rolledBack = true
+      return
+    }
+  }
+}
+
+/** Server-reported rollback result: >= 0 messages removed, -1 when the rollback failed. */
+const rollbackSucceeded = (m: Record<string, any>): boolean =>
+  typeof m.rolled_back_messages === 'number' && m.rolled_back_messages >= 0
+
+const ROLLBACK_FAILED_TEXT =
+  'Cancelled, but the server could not roll the thread back. The model may still remember ' +
+  'this question; start a new conversation if answers look off.'
+
 // ---- chunk handling ---------------------------------------------------------
 
 const handleStreamChunk = (chunk: StreamChunk) => {
@@ -295,6 +314,7 @@ const handleStreamChunk = (chunk: StreamChunk) => {
           pendingNewConversation.shift()?.reject(new Error(chunk.content))
         }
       } else {
+        if (m.kind === 'agent' && rollbackSucceeded(m)) markLastUserRolledBack()
         finaliseAssistant(
           { ...terminalMetaFromWire(m), finishReason: 'error' },
           `❌ Error: ${chunk.content}`
@@ -302,12 +322,18 @@ const handleStreamChunk = (chunk: StreamChunk) => {
       }
       break
 
-    case 'cancelled':
+    case 'cancelled': {
+      // Trust the server's account: rolled_back_messages is -1 when its rollback failed.
+      const rolledBack = rollbackSucceeded(m)
+      if (rolledBack) markLastUserRolledBack()
       finaliseAssistant(
         { ...terminalMetaFromWire(m), cancelled: true, finishReason: 'cancelled' },
-        '(cancelled — rolled back; the model will not remember this question)'
+        rolledBack
+          ? (chunk.content || 'Cancelled. The thread was rolled back to your previous question.')
+          : ROLLBACK_FAILED_TEXT
       )
       break
+    }
 
     case 'reset_complete': {
       const id = String(m.thread_id ?? '')

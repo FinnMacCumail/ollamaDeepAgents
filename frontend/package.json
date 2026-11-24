@@ -8,10 +8,14 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "test": "node --experimental-strip-types --test \"tests/*.test.ts\""
   },
   "dependencies": {
+    "@vueuse/core": "^15.1.0",
+    "@vueuse/integrations": "^15.1.0",
     "dompurify": "^3.3.0",
+    "focus-trap": "^8.2.6",
     "highlight.js": "^11.11.1",
     "isomorphic-dompurify": "^2.33.0",
     "marked": "^17.0.1",

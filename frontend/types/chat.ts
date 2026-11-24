@@ -71,6 +71,8 @@ export interface ChatMessage {
   toolCalls?: ToolCall[]
   meta?: TurnMeta
   compaction?: { beforeTokens: number; afterTokens: number }
+  /** User message whose turn the server rolled back (cancel or agent error). */
+  rolledBack?: boolean
 }
 
 /** Every chunk type the backend can send (src/web/models.py ChunkType). */
@@ -116,6 +118,8 @@ export interface ConnectionState {
 export interface ServerStatusWire {
   model: string
   backend: string
+  /** Name the model server reports about itself; absent on older backends. */
+  server?: string | null
   n_ctx: number | null
   compaction_trigger_tokens: number | null
   slot_busy: boolean | null
@@ -128,7 +132,10 @@ export interface ServerStatusWire {
 /** GET /status mapped to app state. */
 export interface ServerStatus {
   model: string
+  /** Configured adapter (LLM_BACKEND), not the server product. */
   backend: string
+  /** Name the model server reports about itself, e.g. "strata". */
+  server: string | null
   nCtx: number | null
   compactionTriggerTokens: number | null
   slotBusy: boolean | null

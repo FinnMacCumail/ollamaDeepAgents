@@ -1,202 +1,186 @@
 <template>
   <div class="chat-input-container">
-    <form @submit.prevent="handleSubmit" class="chat-input-form">
-      <textarea
-        v-model="message"
-        @keydown="handleKeyDown"
-        :disabled="disabled"
-        :placeholder="placeholder"
-        class="chat-textarea"
-        rows="3"
-        ref="textareaRef"
-      ></textarea>
-      <div class="chat-input-actions">
-        <div class="input-hint">
-          <LoadingSpinner v-if="isProcessing" size="sm" aria-label="Processing message" />
-          <span>{{ hint }}</span>
-        </div>
-        <div class="button-group">
-          <button
-            v-if="editMode"
-            type="button"
-            @click="handleCancel"
-            class="cancel-button"
-          >
-            Cancel
-          </button>
-          <!-- While a turn runs the primary button becomes Stop (cancels the turn) -->
-          <button
-            v-if="isProcessing"
-            type="button"
-            class="stop-button"
-            title="Stop the running turn. The model will not remember the partial answer."
-            @click="emit('stop')"
-          >
-            Stop
-          </button>
-          <button
-            v-else
-            type="submit"
-            :disabled="!canSend"
-            class="send-button"
-            :class="{ 'send-button-disabled': !canSend }"
-          >
-            <span v-if="editMode">Update</span>
-            <span v-else>Send</span>
-          </button>
-        </div>
+    <form class="chat-input-form" @submit.prevent="handleSubmit">
+      <div class="input-field" :class="{ 'is-disabled': disabled }">
+        <textarea
+          ref="textareaRef"
+          v-model="draft"
+          class="chat-textarea thin-scroll"
+          rows="1"
+          :disabled="disabled"
+          :placeholder="placeholder"
+          aria-label="Message"
+          @keydown="handleKeyDown"
+          @focus="focused = true"
+          @blur="focused = false"
+        ></textarea>
+        <!-- While a turn runs the primary button becomes Stop (cancels the turn). -->
+        <button
+          v-if="isProcessing"
+          type="button"
+          class="round-button stop-button"
+          aria-label="Stop the running turn"
+          title="Stop the running turn. The model will not remember the partial answer."
+          @click="emit('stop')"
+        >
+          <AppIcon name="stop" />
+        </button>
+        <button
+          v-else
+          type="submit"
+          class="round-button send-button"
+          :disabled="!canSend"
+          aria-label="Send message"
+          title="Send message"
+        >
+          <AppIcon name="send" />
+        </button>
       </div>
+      <p class="input-hint" :class="{ visible: hint !== '' }">{{ hint || '\u00a0' }}</p>
     </form>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useMediaQuery, useTextareaAutosize } from '@vueuse/core'
+
 interface Props {
   disabled?: boolean
   isProcessing?: boolean
   placeholder?: string
-  editMode?: boolean
-  initialValue?: string
-}
-
-interface Emits {
-  (e: 'send', message: string): void
-  (e: 'update', message: string): void
-  /** Cancel edit mode. */
-  (e: 'cancel'): void
-  /** Stop the running turn (server-side cancel). */
-  (e: 'stop'): void
 }
 
 const props = withDefaults(defineProps<Props>(), {
   disabled: false,
   isProcessing: false,
-  placeholder: 'Ask about your NetBox infrastructure...',
-  editMode: false,
-  initialValue: ''
+  placeholder: 'Ask about your NetBox infrastructure...'
 })
 
-const emit = defineEmits<Emits>()
+const emit = defineEmits<{
+  /** The parent owns the draft and clears it only once the send succeeded. */
+  send: [message: string]
+  /** Stop the running turn (server-side cancel). */
+  stop: []
+}>()
 
-const message = ref('')
+/** Unsent text, owned by the parent (kept per conversation, restored after a failed send). */
+const draft = defineModel<string>('draft', { default: '' })
+
 const textareaRef = ref<HTMLTextAreaElement>()
+const focused = ref(false)
+// On touch keyboards Enter inserts a newline; only the button sends.
+const coarsePointer = useMediaQuery('(pointer: coarse)')
+
+// Grows with its content from one row up to the CSS max-height, then scrolls.
+useTextareaAutosize({ element: textareaRef, input: draft, styleProp: 'height' })
 
 const canSend = computed(() =>
-  !props.disabled &&
-  !props.isProcessing &&
-  message.value.trim().length > 0
+  !props.disabled && !props.isProcessing && draft.value.trim().length > 0
 )
 
 const hint = computed(() => {
-  if (props.isProcessing) {
-    return 'Turn in progress (local model; this can take minutes). Press Stop to cancel.'
-  }
-  if (props.disabled) {
-    return 'Chat is disabled'
-  }
-  return 'Press Enter to send, Shift+Enter for new line'
+  if (props.isProcessing) return 'Turn in progress (local model; this can take minutes). Press Stop or Esc to cancel.'
+  if (props.disabled) return 'Not connected to the chat backend.'
+  if (focused.value && !coarsePointer.value) return 'Enter to send, Shift+Enter for a new line'
+  return ''
 })
 
 const handleSubmit = () => {
-  if (canSend.value) {
-    if (props.editMode) {
-      emit('update', message.value.trim())
-    } else {
-      emit('send', message.value.trim())
-    }
-    message.value = ''
-    // Focus textarea after sending
-    nextTick(() => {
-      textareaRef.value?.focus()
-    })
-  }
-}
-
-const handleCancel = () => {
-  message.value = ''
-  emit('cancel')
+  if (!canSend.value) return
+  emit('send', draft.value.trim())
+  nextTick(() => textareaRef.value?.focus())
 }
 
 const handleKeyDown = (event: KeyboardEvent) => {
-  // Send on Enter, unless Shift is held
-  if (event.key === 'Enter' && !event.shiftKey) {
+  // An Enter that confirms an IME composition (CJK input) must not send.
+  if (event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Enter' && !event.shiftKey && !coarsePointer.value) {
     event.preventDefault()
     handleSubmit()
   }
 }
 
-// Watch for edit mode changes and populate with initial value
-watch(() => props.editMode, (isEditing) => {
-  if (isEditing && props.initialValue) {
-    message.value = props.initialValue
-    nextTick(() => {
-      textareaRef.value?.focus()
-      // Select all text for easy editing
-      textareaRef.value?.select()
-    })
-  }
-})
+const focus = () => textareaRef.value?.focus()
+defineExpose({ focus })
 
-// Auto-focus on mount
-onMounted(() => {
-  textareaRef.value?.focus()
+onMounted(focus)
+
+// The field is disabled until the socket connects, and a disabled field cannot take focus.
+// Focus it once it becomes usable, unless the user has already focused something else.
+watch(() => props.disabled, (disabled) => {
+  if (!disabled && document.activeElement === document.body) nextTick(focus)
 })
 </script>
 
 <style scoped>
 .chat-input-container {
-  @apply border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4;
+  @apply px-4 pt-2 bg-white dark:bg-gray-900;
+  /* Clear the home indicator on notched phones. */
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 .chat-input-form {
-  @apply space-y-2;
+  @apply mx-auto w-full;
+  max-width: var(--chat-col);
+}
+
+.input-field {
+  @apply flex items-end gap-2 pl-4 pr-2 py-2 rounded-3xl;
+  @apply bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 shadow-sm;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.input-field:focus-within {
+  @apply border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/30;
+}
+
+.input-field.is-disabled {
+  @apply bg-gray-100 dark:bg-gray-800 opacity-60;
 }
 
 .chat-textarea {
-  @apply w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg;
-  @apply bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100;
-  @apply focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent;
-  @apply resize-none transition-colors;
+  @apply flex-1 min-w-0 py-1.5 bg-transparent resize-none;
+  /* 16px keeps iOS from zooming the page on focus. */
+  @apply text-base leading-6 text-gray-900 dark:text-gray-100;
   @apply placeholder-gray-500 dark:placeholder-gray-400;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.chat-textarea:focus,
+.chat-textarea:focus-visible {
+  outline: none;
 }
 
 .chat-textarea:disabled {
-  @apply bg-gray-100 dark:bg-gray-800 cursor-not-allowed opacity-60;
+  @apply cursor-not-allowed;
 }
 
-.chat-input-actions {
-  @apply flex justify-between items-center;
-}
-
-.input-hint {
-  @apply flex items-center gap-2;
-  @apply text-sm text-gray-500 dark:text-gray-400;
-}
-
-.button-group {
-  @apply flex gap-2;
+.round-button {
+  @apply inline-flex items-center justify-center w-9 h-9 rounded-full flex-shrink-0 text-white;
+  @apply coarse:w-11 coarse:h-11;
+  transition: background-color 120ms ease;
 }
 
 .send-button {
-  @apply px-4 py-2 bg-blue-600 text-white rounded-lg font-medium;
-  @apply hover:bg-blue-700 active:bg-blue-800 transition-colors;
-  @apply focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2;
+  @apply bg-blue-600 hover:bg-blue-700 active:bg-blue-800;
 }
 
-.send-button-disabled {
-  @apply bg-gray-400 dark:bg-gray-600 cursor-not-allowed;
-  @apply hover:bg-gray-400 dark:hover:bg-gray-600;
+.send-button:disabled {
+  @apply bg-gray-300 dark:bg-gray-600 cursor-not-allowed;
 }
 
 .stop-button {
-  @apply px-4 py-2 bg-red-600 text-white rounded-lg font-medium;
-  @apply hover:bg-red-700 active:bg-red-800 transition-colors;
-  @apply focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2;
+  @apply bg-red-600 hover:bg-red-700 active:bg-red-800;
 }
 
-.cancel-button {
-  @apply px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg font-medium;
-  @apply hover:bg-gray-300 dark:hover:bg-gray-600 active:bg-gray-400 dark:active:bg-gray-500 transition-colors;
-  @apply focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2;
+.input-hint {
+  @apply px-4 pt-1 text-xs text-gray-500 dark:text-gray-400 opacity-0;
+  min-height: 1.25rem;
+  transition: opacity 120ms ease;
+}
+
+.input-hint.visible {
+  @apply opacity-100;
 }
 </style>

@@ -96,6 +96,16 @@ The backend's own process disables the blocking start-up model probe
   the org/project ids are looked up once at startup from `LANGCHAIN_PROJECT`. The same
   `run_id` and `trace_url` are in the `done`/`error`/`cancelled` chunk metadata and the ledger.
 
+## Using the UI
+
+Layout, keyboard shortcuts and browser storage keys are in `frontend/README.md`. In short:
+Ctrl/Cmd+B toggles the sidebar, Ctrl/Cmd+K searches conversations, Ctrl/Cmd+Shift+O starts a
+new one, Esc stops a running turn. Below 1024 px the sidebar is a drawer.
+
+After pulling a change to `frontend/tailwind.config.ts` or `frontend/package.json`, restart
+`npm run dev`: a dev server that was already running keeps its old Tailwind setup and answers
+500 with "The `coarse:...` class does not exist".
+
 ## Known limits
 
 - **One turn at a time.** The llama-server has one slot and the MCP client is a stdio
@@ -111,6 +121,11 @@ The backend's own process disables the blocking start-up model probe
   cancelled bubble for the record.
 - **Switching conversations is slow on the first turn.** Different history = different prefix =
   cold prefill (measured 81.8 s for 8.7k tokens).
+- **Transcripts live in one browser.** The sidebar is `localStorage`; the server keeps the
+  model's memory of a thread but the UI does not rebuild transcripts from it.
+- **Phone keyboards are not verified.** The layout uses `100dvh`, safe-area insets and
+  `interactive-widget=resizes-content`, checked only in desktop Chromium at phone sizes. iOS
+  Safari with the on-screen keyboard open has not been tested on a device.
 - **No auth.** Bind stays on `127.0.0.1`. Single-operator tool.
 - `conversation_history/` and `large_tool_results/` grow with every conversation (DeepAgents
   middleware artefacts, gitignored).
@@ -125,4 +140,5 @@ The backend's own process disables the blocking start-up model probe
 | `No streaming chunk received for 120.0s` error after a big tool result | langchain-openai's async streaming watchdog; llama-server is silent while it prefills a large prompt. Keep `LLAMACPP_STREAM_CHUNK_TIMEOUT_S=0` (default) or raise it well above your longest prefill |
 | Empty bubble | should not happen; if it does, check backend log for `finish_reason=length` and file it |
 | `Opening checkpoint store` then startup fails | the `WEB_CHECKPOINT_DB` path is unwritable or locked by another process; fix the path. The server never falls back to in-memory |
+| Frontend answers 500, "The `coarse:h-11` class does not exist" | the dev server predates `frontend/tailwind.config.ts`; restart `npm run dev` |
 | Backend port in use | 8000 is NetBox, 8001/8002 the claude app; change `WEB_PORT` and `NUXT_PUBLIC_*` together |
