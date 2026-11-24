@@ -13,6 +13,14 @@ This directory contains:
 
 ## Available Documents
 
+### [2026-11-23: Web chat UI refresh](2026-11-23_web-chat-ui.md)
+**Frontend-only rework of the Nuxt chat UI after a browser review found the phone drawer unusable and the sidebar unreachable at 768 px.** One-row header, centred reading column, collapsible sidebar / modal drawer with search, recency groups, pinning and undo-delete, one `Disclosure` component for every accordion, tool calls folded into a line above each answer, live progress line, sticky-bottom scrolling, theme toggle.
+**Key points:**
+- Root causes of the two broken states: a `position: fixed` overlay inside a transformed `<aside>`, and a raw `max-width: 768px` query overlapping Tailwind's `md:`. Now one breakpoint (`lg`) through Tailwind variants only.
+- Non-layout fixes: sanitizer stripped `hr`/`del`, opening an old conversation bumped it to "Just now", cancel text ignored a failed rollback, pending tool calls stayed "running" after a cancel.
+- Phone transcript share 0.65 -> 0.80 of the viewport; widest line at 1920 px 1,528 -> 768 px.
+- Verified with Playwright at four widths plus two live turns; not verified on real phones, with touch styles, or with a screen reader. A dev server started before the change must be restarted.
+
 ### [2026-11-23: NetBox Platform MCP — the plan, what is built, and where to pick up](2026-11-23_netbox-platform-mcp-plan.md)
 **Parking note for the 27 October Platform MCP review's three levers while work moves to the web UI.** Lever 1 (result envelope) shipped and measured; lever 2 (three composite reads) designed down to where they live (the wrapper) and how generic (a resolve-list-aggregate engine with three presets); lever 3 (upstream 1.2.2 reconciliation, four local patches, three unfiled issues) unbuilt.
 **Key points:**

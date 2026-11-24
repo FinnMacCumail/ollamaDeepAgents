@@ -16,7 +16,12 @@ export interface Conversation {
   createdAt: string
   updatedAt: string
   usage: ConversationUsage
+  /** Shown in the sidebar's "Pinned" group. */
+  pinned?: boolean
 }
+
+/** Result of asking the server to forget a thread. */
+export type ServerDeleteResult = 'ok' | 'busy' | 'failed'
 
 const STORAGE_KEY = 'netbox-web-chat-conversations'
 const MAX_TITLE_LENGTH = 60
@@ -138,9 +143,21 @@ export const useConversations = () => {
       console.warn('updateConversation: conversation not found:', conversationId)
       return
     }
+    // Only real transcript changes count as activity. Re-loading a stored transcript (opening
+    // an old conversation) or backfilling trace links must not move it to "Today".
+    const prevLast = conversation.messages[conversation.messages.length - 1]
+    const nextLast = messages[messages.length - 1]
+    const changed =
+      messages.length !== conversation.messages.length ||
+      prevLast?.timestamp !== nextLast?.timestamp ||
+      prevLast?.content !== nextLast?.content
     conversation.messages = messages
-    conversation.updatedAt = new Date().toISOString()
     conversation.usage = usageFromMessages(messages)
+    if (!changed) {
+      saveConversations()
+      return
+    }
+    conversation.updatedAt = new Date().toISOString()
 
     if (conversation.title === 'New Conversation' && messages.length > 0) {
       conversation.title = generateTitle(messages)
@@ -239,31 +256,64 @@ export const useConversations = () => {
     const conversation = conversations.value.find(c => c.id === conversationId)
     if (!conversation) return false
     conversation.title = newTitle.trim() || 'Untitled Conversation'
-    conversation.updatedAt = new Date().toISOString()
     saveConversations()
     return true
   }
 
-  const deleteConversation = (conversationId: string): boolean => {
-    // Also drop the server-side thread (checkpoints + ledger). Fire-and-forget: the local
-    // delete must succeed even when the backend is down.
-    try {
-      const config = useRuntimeConfig()
-      void $fetch(`${config.public.apiUrl}/conversations/${conversationId}`, { method: 'DELETE' })
-        .catch((error: unknown) => console.warn('Server-side delete failed:', error))
-    } catch (error) {
-      console.warn('Server-side delete not attempted:', error)
-    }
+  const togglePin = (conversationId: string) => {
+    const conversation = conversations.value.find(c => c.id === conversationId)
+    if (!conversation) return false
+    conversation.pinned = !conversation.pinned
+    saveConversations()
+    return true
+  }
+
+  /**
+   * Remove a conversation from the browser only. Returns what was removed so an "Undo" can
+   * put it back with restoreLocal(). The server thread is untouched until deleteOnServer().
+   */
+  const removeLocal = (conversationId: string): { conversation: Conversation; index: number } | null => {
     const index = conversations.value.findIndex(c => c.id === conversationId)
-    if (index === -1) return false
-    conversations.value.splice(index, 1)
+    if (index === -1) return null
+    const [conversation] = conversations.value.splice(index, 1)
     if (activeConversationId.value === conversationId) {
       activeConversationId.value = conversations.value.length > 0
         ? conversations.value[0].id
         : null
     }
     saveConversations()
-    return true
+    return { conversation, index }
+  }
+
+  /** Undo removeLocal(). */
+  const restoreLocal = (conversation: Conversation, index: number) => {
+    if (conversations.value.some(c => c.id === conversation.id)) return
+    conversations.value.splice(Math.min(index, conversations.value.length), 0, conversation)
+    if (!activeConversationId.value) activeConversationId.value = conversation.id
+    saveConversations()
+  }
+
+  /**
+   * Drop the server-side thread (checkpoints + ledger). 'busy' = the server answered 409
+   * because a turn is running on it; 'failed' = backend unreachable or another error.
+   */
+  const deleteOnServer = async (conversationId: string): Promise<ServerDeleteResult> => {
+    try {
+      const config = useRuntimeConfig()
+      await $fetch(`${config.public.apiUrl}/conversations/${conversationId}`, { method: 'DELETE' })
+      return 'ok'
+    } catch (error: any) {
+      const status = error?.response?.status ?? error?.statusCode
+      if (status === 409) return 'busy'
+      console.warn('Server-side delete failed:', error)
+      return 'failed'
+    }
+  }
+
+  /** Immediate delete, local and server (no undo window). */
+  const deleteConversation = (conversationId: string): boolean => {
+    void deleteOnServer(conversationId)
+    return removeLocal(conversationId) !== null
   }
 
   const setActiveConversation = (conversationId: string | null) => {
@@ -275,9 +325,24 @@ export const useConversations = () => {
     return true
   }
 
-  const startNewConversation = () => createConversation()
+  /**
+   * "New conversation": reuse an empty conversation instead of stacking up blank rows.
+   * The active one wins if it is empty; otherwise any empty one is activated.
+   */
+  const startNewConversation = async (): Promise<Conversation> => {
+    const active = activeConversation.value
+    if (active && active.messages.length === 0) return active
+    const empty = conversations.value.find(c => c.messages.length === 0)
+    if (empty) {
+      activeConversationId.value = empty.id
+      return empty
+    }
+    return createConversation()
+  }
 
   const clearAllConversations = () => {
+    // Forget the server threads too; local clearing must not wait on the backend.
+    for (const c of conversations.value) void deleteOnServer(c.id)
     conversations.value = []
     activeConversationId.value = null
     saveConversations()
@@ -309,7 +374,11 @@ export const useConversations = () => {
     syncServerUsage,
     syncServerTraces,
     renameConversation,
+    togglePin,
     deleteConversation,
+    removeLocal,
+    restoreLocal,
+    deleteOnServer,
     setActiveConversation,
     startNewConversation,
     clearAllConversations,

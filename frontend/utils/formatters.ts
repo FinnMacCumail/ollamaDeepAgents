@@ -31,6 +31,12 @@ renderer.code = function(token: Tokens.Code): string {
   return originalCode(token)
 }
 
+// Links open in a new tab so following one never navigates away from the chat.
+const originalLink = renderer.link.bind(renderer)
+renderer.link = function(token: Tokens.Link): string {
+  return originalLink(token).replace(/^<a /, '<a target="_blank" rel="noopener noreferrer" ')
+}
+
 // Configure marked options
 marked.setOptions({
   renderer: renderer,
@@ -86,7 +92,7 @@ export const formatMarkdown = (text: string): string => {
     const sanitizedHtml = DOMPurify.sanitize(rawHtml, {
       ALLOWED_TAGS: [
         'p', 'br', 'strong', 'em', 'u', 's', 'code', 'pre',
-        'a', 'ul', 'ol', 'li', 'blockquote',
+        'a', 'ul', 'ol', 'li', 'blockquote', 'hr', 'del',
         'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
         'table', 'thead', 'tbody', 'tr', 'th', 'td',
         'div', 'span'

@@ -1,62 +1,75 @@
 <script setup lang="ts">
 /**
- * Individual conversation item in the sidebar.
- * Displays conversation title with hover actions (rename, delete).
+ * One conversation row in the sidebar: a button that selects it (title, then a muted line
+ * with the time) and a "..." menu with Rename, Pin, Export and Delete.
  */
 import type { Conversation } from '~/composables/useConversations'
+import type { MenuItem } from './AppMenu.vue'
+import { relativeTime } from '~/utils/conversationGroups'
 import { formatTokens } from '~/utils/formatters'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   conversation: Conversation
   isActive: boolean
-}>()
+  /** This conversation's turn is in flight. */
+  isRunning?: boolean
+  /** Another conversation's turn is running, so this one cannot be opened yet. */
+  locked?: boolean
+  /** Shared clock (ms) so relative times age without one timer per row. */
+  now: number
+  /** Search-result text to show under the title instead of the time. */
+  snippet?: string
+}>(), { isRunning: false, locked: false, snippet: '' })
 
 const emit = defineEmits<{
   select: [conversationId: string]
   rename: [conversationId: string, newTitle: string]
   delete: [conversationId: string]
+  pin: [conversationId: string]
+  export: [conversationId: string]
 }>()
 
 const isEditing = ref(false)
 const editTitle = ref('')
 const titleInput = ref<HTMLInputElement | null>(null)
 
-/**
- * Format relative time for conversation timestamp.
- */
-const relativeTime = computed(() => {
-  const date = new Date(props.conversation.updatedAt)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffMins = Math.floor(diffMs / 60000)
-  const diffHours = Math.floor(diffMs / 3600000)
-  const diffDays = Math.floor(diffMs / 86400000)
+const timeLabel = computed(() => relativeTime(props.conversation.updatedAt, props.now))
 
-  if (diffMins < 1) return 'Just now'
-  if (diffMins < 60) return `${diffMins}m ago`
-  if (diffHours < 24) return `${diffHours}h ago`
-  if (diffDays < 7) return `${diffDays}d ago`
-
-  return date.toLocaleDateString()
+const tooltip = computed(() => {
+  if (props.locked) return 'Wait for the running turn to finish (or press Stop)'
+  const lines = [props.conversation.title]
+  if (props.conversation.usage?.turns) {
+    lines.push(`Context after the last turn: ${formatTokens(props.conversation.usage.contextEnd)} tokens`)
+  }
+  if (!props.isActive) lines.push('Switching conversations makes the next turn pay a cold prompt prefill.')
+  return lines.join('\n')
 })
 
-/**
- * Start editing the conversation title.
- */
+const menuItems = computed<MenuItem[]>(() => [
+  { key: 'rename', label: 'Rename', icon: 'pencil' },
+  { key: 'pin', label: props.conversation.pinned ? 'Unpin' : 'Pin', icon: 'pin' },
+  { key: 'export', label: 'Export as Markdown', icon: 'download' },
+  {
+    key: 'delete',
+    label: 'Delete',
+    icon: 'trash',
+    danger: true,
+    disabled: props.isRunning,
+    title: props.isRunning ? 'A turn is running on this conversation' : undefined
+  }
+])
+
 const startEditing = () => {
   editTitle.value = props.conversation.title
   isEditing.value = true
-
   nextTick(() => {
     titleInput.value?.focus()
     titleInput.value?.select()
   })
 }
 
-/**
- * Save the edited title.
- */
 const saveEdit = () => {
+  if (!isEditing.value) return
   const newTitle = editTitle.value.trim()
   if (newTitle && newTitle !== props.conversation.title) {
     emit('rename', props.conversation.id, newTitle)
@@ -64,163 +77,137 @@ const saveEdit = () => {
   isEditing.value = false
 }
 
-/**
- * Cancel editing.
- */
 const cancelEdit = () => {
   isEditing.value = false
   editTitle.value = ''
 }
 
-/**
- * Handle key events in edit mode.
- */
 const handleKeyDown = (event: KeyboardEvent) => {
   if (event.key === 'Enter') {
     event.preventDefault()
     saveEdit()
   } else if (event.key === 'Escape') {
+    // Cancels the rename only; must not reach the page-level Esc (stop the turn).
     event.preventDefault()
+    event.stopPropagation()
     cancelEdit()
   }
 }
 
-/**
- * Handle conversation selection.
- */
-const handleSelect = () => {
-  if (!isEditing.value) {
-    emit('select', props.conversation.id)
-  }
-}
-
-/**
- * Handle delete confirmation.
- */
-const handleDelete = (event: Event) => {
-  event.stopPropagation()
-
-  if (confirm(`Delete "${props.conversation.title}"?`)) {
-    emit('delete', props.conversation.id)
-  }
+const onMenu = (key: string) => {
+  const id = props.conversation.id
+  if (key === 'rename') startEditing()
+  else if (key === 'pin') emit('pin', id)
+  else if (key === 'export') emit('export', id)
+  else if (key === 'delete') emit('delete', id)
 }
 </script>
 
 <template>
-  <div
-    class="conversation-item group"
-    :class="{ active: isActive }"
-    @click="handleSelect"
-  >
-    <!-- Title (normal or edit mode) -->
-    <div v-if="!isEditing" class="conversation-title">
-      <span class="title-text">{{ conversation.title }}</span>
-      <span class="conversation-meta">
-        <span v-if="conversation.usage?.turns" class="conversation-ctx" title="Resident context after the last turn">
-          {{ formatTokens(conversation.usage.contextEnd) }} ctx
-        </span>
-        <span class="conversation-time">{{ relativeTime }}</span>
-      </span>
-    </div>
-
+  <div class="conversation-item group" :class="{ active: isActive, locked }">
     <input
-      v-else
+      v-if="isEditing"
       ref="titleInput"
       v-model="editTitle"
       type="text"
       class="conversation-title-input"
+      aria-label="Conversation title"
       @keydown="handleKeyDown"
       @blur="saveEdit"
-      @click.stop
     />
-
-    <!-- Hover actions -->
-    <div v-if="!isEditing" class="conversation-actions">
+    <template v-else>
       <button
-        class="action-button"
-        title="Rename"
-        @click.stop="startEditing"
+        type="button"
+        class="row-main"
+        :aria-current="isActive ? 'true' : undefined"
+        :aria-disabled="locked ? 'true' : undefined"
+        :title="tooltip"
+        @click="emit('select', conversation.id)"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" class="icon" viewBox="0 0 20 20" fill="currentColor">
-          <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
-        </svg>
+        <span class="title-text">{{ conversation.title }}</span>
+        <span class="row-meta">
+          <template v-if="snippet">{{ snippet }}</template>
+          <template v-else>
+            <span v-if="isRunning" class="running"><span class="running-dot" />running</span>
+            <AppIcon v-if="conversation.pinned" name="pin" class="pin-mark" />
+            <span>{{ timeLabel }}</span>
+          </template>
+        </span>
       </button>
-
-      <button
-        class="action-button delete"
-        title="Delete"
-        @click="handleDelete"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" class="icon" viewBox="0 0 20 20" fill="currentColor">
-          <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
-        </svg>
-      </button>
-    </div>
+      <AppMenu
+        class="row-menu"
+        :label="`Actions for ${conversation.title}`"
+        :items="menuItems"
+        @select="onMenu"
+      />
+    </template>
   </div>
 </template>
 
 <style scoped>
 .conversation-item {
-  @apply relative flex items-center justify-between;
-  @apply px-3 py-2.5 rounded-lg cursor-pointer;
+  @apply relative flex items-center gap-1 pr-1 rounded-lg;
   @apply text-gray-700 dark:text-gray-300;
   @apply hover:bg-gray-100 dark:hover:bg-gray-800;
-  @apply transition-colors duration-150;
+  transition: background-color 120ms ease;
 }
 
 .conversation-item.active {
-  @apply bg-blue-50 dark:bg-blue-900/20;
-  @apply text-blue-900 dark:text-blue-100;
-  @apply font-medium;
+  @apply bg-blue-50 dark:bg-blue-900/30 text-blue-900 dark:text-blue-100;
 }
 
-.conversation-title {
-  @apply flex-1 flex items-center justify-between gap-2;
-  @apply overflow-hidden;
+.conversation-item.locked .row-main {
+  @apply opacity-50 cursor-not-allowed;
+}
+
+.row-main {
+  @apply flex-1 min-w-0 flex flex-col items-start gap-0.5 px-3 py-2 rounded-lg text-left;
+  @apply coarse:py-2.5;
 }
 
 .title-text {
-  @apply flex-1 truncate text-sm;
+  @apply w-full truncate text-sm;
 }
 
-.conversation-meta {
-  @apply flex items-center gap-2;
+.active .title-text {
+  @apply font-medium;
 }
 
-.conversation-ctx {
-  @apply text-[10px] font-mono text-gray-400 dark:text-gray-500 whitespace-nowrap;
+.row-meta {
+  @apply w-full flex items-center gap-1.5 truncate text-xs text-gray-500 dark:text-gray-400;
 }
 
-.conversation-time {
-  @apply text-xs text-gray-500 dark:text-gray-500;
-  @apply whitespace-nowrap;
+.running {
+  @apply inline-flex items-center gap-1 text-amber-700 dark:text-amber-300;
+}
+
+.running-dot {
+  @apply w-1.5 h-1.5 rounded-full bg-amber-500;
+  animation: softPulse 1.4s ease-in-out infinite;
+}
+
+.pin-mark {
+  @apply w-3 h-3;
+}
+
+/* Revealed on hover and keyboard focus; always visible on touch and while its menu is open. */
+.row-menu {
+  @apply opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 coarse:opacity-100;
+  transition: opacity 120ms ease;
+}
+
+.conversation-item:has([aria-expanded='true']) .row-menu {
+  @apply opacity-100;
 }
 
 .conversation-title-input {
-  @apply w-full px-2 py-1 text-sm;
-  @apply bg-white dark:bg-gray-700;
-  @apply border border-blue-500 rounded;
-  @apply focus:outline-none focus:ring-2 focus:ring-blue-500;
+  @apply w-full mx-1 my-1 px-2 py-1.5 text-sm rounded;
+  @apply bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100;
+  @apply border border-blue-500;
 }
 
-.conversation-actions {
-  @apply hidden group-hover:flex items-center gap-1;
-  @apply ml-2;
-}
-
-.action-button {
-  @apply p-1 rounded;
-  @apply text-gray-500 hover:text-gray-700;
-  @apply dark:text-gray-400 dark:hover:text-gray-200;
-  @apply hover:bg-gray-200 dark:hover:bg-gray-700;
-  @apply transition-colors;
-}
-
-.action-button.delete:hover {
-  @apply text-red-600 dark:text-red-400;
-}
-
-.icon {
-  @apply w-4 h-4;
+@keyframes softPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 </style>

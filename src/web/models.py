@@ -73,6 +73,8 @@ class HealthResponse(BaseModel):
 class StatusResponse(BaseModel):
     model: str
     backend: str
+    # What the model server calls itself (llama.cpp-compatible servers only); None if it does not say.
+    server: str | None = None
     n_ctx: int | None
     compaction_trigger_tokens: int | None
     slot_busy: bool | None

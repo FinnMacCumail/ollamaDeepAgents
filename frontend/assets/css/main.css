@@ -1,93 +1,88 @@
-/* Custom styles for Netbox Chatbox */
+/* Global styles for the NetBox web chat. Component styles live in scoped <style> blocks. */
 
-/* Ensure full height layout */
 html, body, #__nuxt {
   @apply h-full;
 }
 
-/* Shared header height: .sidebar-header and .chat-header must stay level. */
+body {
+  @apply bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100;
+}
+
 :root {
-  --app-header-h: 4.5rem; /* 72px */
+  /* Shared header height: .sidebar-header and .chat-header must stay level. */
+  --app-header-h: 3.5rem; /* 56px */
+  /* Width of the reading column shared by the transcript and the composer. */
+  --chat-col: 50rem;
+
+  /* Syntax highlighting tokens (light). */
+  --hl-fg: #24292f;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-comment: #6e7781;
+  --hl-title: #8250df;
 }
 
-/* Chat container */
-.chat-container {
-  @apply h-screen flex flex-col bg-white dark:bg-gray-900;
+.dark {
+  --hl-fg: #e6edf3;
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-comment: #8b949e;
+  --hl-title: #d2a8ff;
 }
 
-/* Chat header */
-.chat-header {
-  @apply px-6 py-4 bg-white dark:bg-gray-800;
-  @apply border-b border-gray-200 dark:border-gray-700 shadow-sm;
+/* highlight.js token colours, following the page theme. */
+.hljs { color: var(--hl-fg); background: transparent; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-template-tag, .hljs-type { color: var(--hl-keyword); }
+.hljs-string, .hljs-regexp, .hljs-addition { color: var(--hl-string); }
+.hljs-number, .hljs-literal, .hljs-variable, .hljs-attr, .hljs-attribute,
+.hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-operator { color: var(--hl-number); }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-comment); font-style: italic; }
+.hljs-built_in, .hljs-symbol, .hljs-title, .hljs-section, .hljs-name { color: var(--hl-title); }
+
+/* Default icon size. :where() keeps specificity at zero so `w-4 h-4` on an <AppIcon> wins. */
+:where(.app-icon) {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
-.chat-title {
-  @apply text-xl font-semibold text-gray-900 dark:text-gray-100;
+/* One visible focus ring for every interactive element. */
+:where(button, a, input, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid rgb(59 130 246);
+  outline-offset: 2px;
 }
 
-.chat-subtitle {
-  @apply text-sm text-gray-600 dark:text-gray-400;
-}
-
-/* Chat main area */
-.chat-main {
-  @apply flex-1 flex flex-col min-h-0;
-}
-
-/* Chat messages */
-.chat-message {
-  @apply mb-4 p-4 rounded-lg;
-}
-
-.user-message {
-  @apply bg-blue-50 dark:bg-blue-900/20 ml-8;
-}
-
-.assistant-message {
-  @apply bg-gray-50 dark:bg-gray-800/50 mr-8;
-}
-
-/* Custom scrollbar */
-.chat-history::-webkit-scrollbar {
-  @apply w-2;
-}
-
-.chat-history::-webkit-scrollbar-track {
-  @apply bg-gray-100 dark:bg-gray-800;
-}
-
-.chat-history::-webkit-scrollbar-thumb {
-  @apply bg-gray-400 dark:bg-gray-600 rounded-full;
-}
-
-.chat-history::-webkit-scrollbar-thumb:hover {
-  @apply bg-gray-500 dark:bg-gray-500;
-}
-
-/* Loading animation */
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
+/* Desktop sidebar collapse. Keyed on <html data-sidebar> so the inline head script can apply
+   it before first paint (no flash of the expanded sidebar on reload). */
+@media screen(lg) {
+  html[data-sidebar='collapsed'] .conversation-sidebar {
+    margin-left: -18rem;
+    visibility: hidden;
   }
 }
 
-.loading-pulse {
-  animation: pulse 1.5s ease-in-out infinite;
+/* Thin scrollbars for the scrolling panes. */
+.thin-scroll::-webkit-scrollbar { @apply w-2 h-2; }
+.thin-scroll::-webkit-scrollbar-track { @apply bg-transparent; }
+.thin-scroll::-webkit-scrollbar-thumb { @apply bg-gray-300 dark:bg-gray-700 rounded-full; }
+.thin-scroll::-webkit-scrollbar-thumb:hover { @apply bg-gray-400 dark:bg-gray-600; }
+
+@keyframes softPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
-/* Connection status pulse */
-@keyframes statusPulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
+.soft-pulse {
+  animation: softPulse 1.4s ease-in-out infinite;
 }
 
-.status-pulse {
-  animation: statusPulse 2s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

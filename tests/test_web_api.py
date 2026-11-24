@@ -65,7 +65,13 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("NETBOX_URL", "http://localhost:8000")
     monkeypatch.setenv("NETBOX_TOKEN", "t")
     fake = FakeAgent()
-    probe_result = {"ok": True, "slot_busy": False, "n_ctx": 131072, "prompt_cache_tokens": 0}
+    probe_result = {
+        "ok": True,
+        "slot_busy": False,
+        "n_ctx": 131072,
+        "prompt_cache_tokens": 0,
+        "service": "strata",
+    }
     with (
         patch.object(api_module, "_build_agent", AsyncMock(return_value=fake)),
         patch.object(api_module, "probe", AsyncMock(return_value=probe_result)),
@@ -112,6 +118,8 @@ def test_status_has_compaction_trigger(client):
     assert b["compaction_trigger_tokens"] == int(0.85 * 131072)
     assert b["turn_running"] is False and b["queue_depth"] == 0
     assert b["backend"] == "llamacpp"
+    # The server's own name rides along; `backend` stays the configured adapter.
+    assert b["server"] == "strata"
 
 
 def test_models_informational(client):
@@ -238,3 +246,34 @@ def test_delete_conversation(client):
     assert client.get("/conversations/todel/messages").status_code == 404
     assert client.get("/conversations/todel/usage").json()["turns"] == []
     assert client.delete("/conversations/bad%20id!").status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("health_body", "expected"),
+    [
+        ({"status": "ok", "service": "strata"}, "strata"),
+        ({"status": "ok"}, None),  # stock llama-server does not name itself
+        ({"status": "ok", "service": ""}, None),
+        ({"status": "ok", "service": 7}, None),
+    ],
+)
+async def test_probe_reads_the_server_name(monkeypatch, health_body, expected):
+    import httpx
+
+    from src.web import llama_status
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json=health_body)
+        return httpx.Response(200, json=[{"is_processing": False, "n_ctx": 4096}])
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        llama_status.httpx,
+        "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw),
+    )
+    result = await llama_status.probe("http://model-server")
+    assert result["ok"] is True
+    assert result["service"] == expected
+    assert result["n_ctx"] == 4096

@@ -19,6 +19,7 @@ const IDLE_INTERVAL_MS = 60_000
 const fromWire = (w: ServerStatusWire): ServerStatus => ({
   model: w.model,
   backend: w.backend,
+  server: w.server ?? null,
   nCtx: w.n_ctx ?? null,
   compactionTriggerTokens: w.compaction_trigger_tokens ?? null,
   slotBusy: w.slot_busy ?? null,
