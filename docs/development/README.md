@@ -13,6 +13,14 @@ This directory contains:
 
 ## Available Documents
 
+### [2026-12-06: netbox-benchmark-v6 — the stratified set over the imported instance](2026-12-06_benchmark-v6-imported-instance.md)
+**A 90-question benchmark in the v5 shape, generated against the real-world import on port 8001 with every answer computed live by the read-only token, and the question set kept out of this public repository.** 30 archetypes, islands by tenant (operator / major / tail / unscoped), v5's exact answer-type mix per tier, absence twins, contrast pairs, no bare superlatives.
+**Key points:**
+- `scripts/benchmark_v6/build.py` selects targets, refuses any filter that fails to narrow the table, writes `~/dev/netboxdev/ex-netbox-data/benchmark-v6/netbox-benchmark-v6.json` with provenance (NetBox version, snapshot sha256, seed); `tests/eval/run_matrix_v6.py` syncs it to LangSmith and refuses a mismatched instance.
+- 47 of 90 answers cross-checked against an independent table dump, 0 mismatches; 20 unit tests on synthetic rows.
+- Privacy: lock combinations and comments stripped, sensitive words rejected, records list categories not questions.
+- Full run 2026-12-07 (Strata, baseline): correctness 1.0 on all 90, completeness 0.983 (both dissents judge error), 84/90 within tool budget, 2,832 s agent time, 395 model calls, 4.12 M prompt tokens, 0 WARNING/NOTE firings; the 46-call operator-top-role trace is the composite-read case. The set is a regression floor, not a discriminator, until the advanced tier is widened.
+
 ### [2026-11-29: Importing three NetBox CSV exports into a second instance](2026-11-29_ex-netbox-import.md)
 **160 racks, 1,450 devices and 5,111 of 5,570 cables from production table-view exports loaded into a second NetBox on port 8001, leaving the demo instance and the eval baseline untouched.** The exports carry no port lists, so ports are inferred from the cable rows (`scripts/import_ex_netbox/`).
 **Key points:**
