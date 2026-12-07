@@ -19,6 +19,12 @@ YYYY-MM-DD_comparison_<description>.md
 
 ## Available Reports
 
+### 2026-11-29
+
+| File | Trace ID | Query | Duration | Description |
+|------|----------|-------|----------|-------------|
+| [2026-11-29_web-chat_imported-instance-q4-q5.md](2026-11-29_web-chat_imported-instance-q4-q5.md) | `40150950-2b07-4d00-bcbd-2a16feada646`, `3e192803-d884-4e3c-aacf-d5c398a91cc9` | Devices by role per site; what one device is cabled to (web chat, imported instance) | 37.3s, 55.8s | Role query correct after one validator-caught `device_role_id`. Cable query returned 8 of 9: the model walked interfaces only and never queried `dcim.cable` by `device_id`; a GraphQL attempt failed validation and the schema tool could not describe a union type. |
+
 ### 2026-05-26
 
 | File | Trace ID | Query | Duration | Description |

@@ -204,6 +204,19 @@ source .env  # May not work in all shells
 ### "Connection refused"
 Ensure your backend (llama.cpp or Ollama) is running.
 
+## [import_ex_netbox/](import_ex_netbox/)
+Load three NetBox table-view CSV exports (racks, devices, cables) into a NetBox instance,
+inferring the ports the cables need. Idempotent; refuses to run against port 8000.
+
+```bash
+NETBOX_URL=http://localhost:8001 \
+NETBOX_SEED_TOKEN=$(cat ~/dev/netboxdev/.netbox-ex-seed-token) \
+./venv/bin/python -m scripts.import_ex_netbox.run --data-dir /path/to/csvs --dry-run
+```
+
+Drop `--dry-run` to write; `--only <layer>` runs one layer. See
+`docs/development/2026-11-29_ex-netbox-import.md` and `docs/setup/netbox-ex-instance.md`.
+
 ---
 
 **Directory:** `scripts/`
