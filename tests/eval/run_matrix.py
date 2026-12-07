@@ -26,6 +26,8 @@ from collections.abc import Awaitable, Callable
 
 from langsmith import Client, aevaluate
 
+from src.utils.langsmith_runs import query_runs
+
 from src.agents.netbox_agent import create_netbox_agent, NetBoxDeepAgent
 from tests.eval.dataset import BENCHMARK_EXAMPLES, DATASET_NAME, ensure_dataset
 from tests.eval.evaluators import ALL_EVALUATORS
@@ -148,7 +150,7 @@ def _find_completed_experiment(
     for proj in candidates:
         if not proj.name.startswith(prefix + "-"):
             continue
-        runs = list(client.list_runs(project_name=proj.name, is_root=True))
+        runs = list(query_runs(client, project_id=str(proj.id), is_root=True, selects=("ID",)))
         if len(runs) < expected_examples:
             continue
         all_scored = True
@@ -173,7 +175,7 @@ def _experiment_was_quota_throttled(
     would also instantly 429, polluting LangSmith with junk experiments AND
     pushing the rolling-window reset timer further out.
     """
-    runs = list(client.list_runs(project_name=experiment_name, is_root=True))
+    runs = list(query_runs(client, project_name=experiment_name, is_root=True, selects=("ID", "ERROR")))
     if not runs:
         return False
     quota_hits = 0
