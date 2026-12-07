@@ -13,6 +13,13 @@ This directory contains:
 
 ## Available Documents
 
+### [2026-11-29: Importing three NetBox CSV exports into a second instance](2026-11-29_ex-netbox-import.md)
+**160 racks, 1,450 devices and 5,111 of 5,570 cables from production table-view exports loaded into a second NetBox on port 8001, leaving the demo instance and the eval baseline untouched.** The exports carry no port lists, so ports are inferred from the cable rows (`scripts/import_ex_netbox/`).
+**Key points:**
+- A patch panel prints front and rear ports with the same names; identifying a port by (device, kind, name) recovered 908 cables that a per-name rule lost.
+- Device types are all 1U, only cabled ports exist, primary addresses sit on a placeholder interface: port counts and elevations in that instance are not real.
+- Importer is idempotent, refuses port 8000, and writes a row-by-row report of what it skipped. Data and tokens stay outside the repository.
+
 ### [2026-11-23: Web chat UI refresh](2026-11-23_web-chat-ui.md)
 **Frontend-only rework of the Nuxt chat UI after a browser review found the phone drawer unusable and the sidebar unreachable at 768 px.** One-row header, centred reading column, collapsible sidebar / modal drawer with search, recency groups, pinning and undo-delete, one `Disclosure` component for every accordion, tool calls folded into a line above each answer, live progress line, sticky-bottom scrolling, theme toggle.
 **Key points:**
