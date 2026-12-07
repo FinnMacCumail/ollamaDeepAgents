@@ -29,6 +29,8 @@ from pathlib import Path
 import httpx
 from langsmith import Client, aevaluate
 
+from src.utils.langsmith_runs import query_runs
+
 from src.agents.netbox_agent import create_netbox_agent
 from tests.eval import dataset_v6
 from tests.eval.dataset_v6 import (
@@ -136,7 +138,7 @@ def _mean(xs):
 def _leaderboard(client: Client, experiment_names: list[str], tier_of: dict[str, str]) -> list[dict]:
     rows = []
     for name in experiment_names:
-        runs = list(client.list_runs(project_name=name, is_root=True))
+        runs = query_runs(client, project_name=name, is_root=True)
         agg = {k: [] for k in _SCORE_KEYS}
         by_tier: dict[str, dict[str, list]] = defaultdict(lambda: {k: [] for k in _SCORE_KEYS})
         per_q = []

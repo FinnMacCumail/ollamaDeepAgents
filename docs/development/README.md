@@ -13,6 +13,12 @@ This directory contains:
 
 ## Available Documents
 
+### [2026-12-07: LangSmith SmithDB migration — two deprecated read calls replaced](2026-12-07_langsmith-smithdb-migration.md)
+**LangSmith retires the v1 run-read endpoints behind `Client.list_runs` / `read_run` (410s ramp from 2026-12-08, gone 2027-01-31); the four callers here now go through `src/utils/langsmith_runs.py`, a shim over the v2 `client.runs.query` that resolves project ids, pages, selects fields and keeps the async resource inside one loop.** Nothing else about the project's LangSmith use changes: tracing, datasets, `aevaluate`, feedback and `read_project` are not deprecated and SmithDB is the hosted backend already in use, not something to adopt.
+**Key points:**
+- Callers: web trace-link backfill, the base runner's quota and reuse checks, the v5 and v6 leaderboards. v3/v4 runners and legacy trace tools left on the old calls deliberately.
+- Verified live against the 90-run v6 baseline (90 roots, 386 tool runs, same as the old API) and with the v6 smoke subset on the migrated runner; 6 unit tests on a fake client.
+
 ### [2026-12-06: netbox-benchmark-v6 — the stratified set over the imported instance](2026-12-06_benchmark-v6-imported-instance.md)
 **A 90-question benchmark in the v5 shape, generated against the real-world import on port 8001 with every answer computed live by the read-only token, and the question set kept out of this public repository.** 30 archetypes, islands by tenant (operator / major / tail / unscoped), v5's exact answer-type mix per tier, absence twins, contrast pairs, no bare superlatives.
 **Key points:**

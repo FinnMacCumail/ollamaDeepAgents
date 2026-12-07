@@ -44,9 +44,12 @@ def list_thread_runs(linker: TraceLinker, thread_id: str, limit: int = 100) -> l
     """
     from langsmith import Client
 
+    from ..utils.langsmith_runs import query_runs
+
     flt = f'and(eq(metadata_key, "thread_id"), eq(metadata_value, "{thread_id}"))'
-    runs = Client().list_runs(
-        project_name=linker.project_name, is_root=True, filter=flt, limit=limit
+    runs = query_runs(
+        Client(), project_id=linker.project_id, is_root=True, filter=flt, limit=limit,
+        selects=("ID", "START_TIME", "END_TIME", "STATUS"),
     )
     out = []
     for r in sorted(runs, key=lambda r: r.start_time):
