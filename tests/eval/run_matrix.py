@@ -43,7 +43,6 @@ from tests.eval.evaluators import ALL_EVALUATORS
 # primary axis is now cross-family cloud comparison per the research doc.
 DEFAULT_MODELS: list[tuple[str, str]] = [
     ("ollama", "deepseek-v4-pro:cloud"),            # baseline anchor (winner of prior runs)
-    ("ollama", "deepseek-v4-flash:cloud"),          # same family, smaller MoE
     ("ollama", "minimax-m3:cloud"),                 # MiniMax (known format-clumsy)
     ("ollama", "nemotron-3-ultra:cloud"),           # NVIDIA Nemotron flagship
     ("ollama", "nemotron-3-super:cloud"),           # NVIDIA Nemotron, smaller MoE

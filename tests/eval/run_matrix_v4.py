@@ -10,7 +10,7 @@ Same machinery as run_matrix_v3, but:
     you run from: `master` (no GraphQL tool) => baseline; `feat/graphql-read-tool`
     (GraphQL tool wired in) => graphql. The tool set differs by branch; this
     runner is identical on both.
-  - Default model set is the production pair (deepseek-v4-flash + pro); override
+  - Default model set is deepseek-v4-pro (deepseek-v4-flash is retired); override
     with EVAL_MODELS for a wider sweep.
 
 Usage:
@@ -47,9 +47,9 @@ from tests.eval.run_matrix import (
 )
 from tests.eval.run_matrix_v3 import _fetch_feedback
 
-# Default A/B scope: the production pair. Override with EVAL_MODELS.
+# Default A/B scope. deepseek-v4-flash:cloud, the other half of the original production pair,
+# was retired by Ollama Cloud on 2026-09-25. Override with EVAL_MODELS.
 _DEFAULT_V4_MODELS: list[tuple[str, str]] = [
-    ("ollama", "deepseek-v4-flash:cloud"),
     ("ollama", "deepseek-v4-pro:cloud"),
 ]
 

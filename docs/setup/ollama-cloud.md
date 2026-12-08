@@ -1,6 +1,6 @@
 # Ollama Cloud Setup
 
-Run the agent against frontier-scale models hosted by Ollama. The current default is `deepseek-v4-flash:cloud` (284B params, 13B active, 1M-token context) — the model-matrix eval found it matches the larger `deepseek-v4-pro:cloud` (1.6T/49B) on answer quality while running ~36% faster. The local Ollama daemon transparently proxies `:cloud`-suffixed model names to `ollama.com`, so the rest of the stack (`langchain-ollama`, DeepAgents, MCP) is unchanged.
+Run the agent against frontier-scale models hosted by Ollama. The current default is `deepseek-v4-pro:cloud` (1.6T params, 49B active, 1M-token context). The previous default, `deepseek-v4-flash:cloud`, was retired by Ollama Cloud on 2026-09-25 and now returns HTTP 410. The local Ollama daemon transparently proxies `:cloud`-suffixed model names to `ollama.com`, so the rest of the stack (`langchain-ollama`, DeepAgents, MCP) is unchanged.
 
 **Trade-off:** Queries and tool results leave the machine. Use the [llama.cpp setup](llamacpp.md) instead for privacy-critical environments.
 
@@ -13,7 +13,7 @@ Run the agent against frontier-scale models hosted by Ollama. The current defaul
 ## Smoke test
 
 ```bash
-ollama run deepseek-v4-flash:cloud "say hello"
+ollama run deepseek-v4-pro:cloud "say hello"
 ```
 
 Expected: a response. If you get `403 Forbidden: this model requires a subscription`, the subscription hasn't activated yet — wait a minute and retry, or check `ollama.com/settings`. A `404 model ... not found` means that specific `:cloud` model isn't in your subscription's catalog.
@@ -25,7 +25,7 @@ Edit `.env`:
 ```bash
 LLM_BACKEND=ollama
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=deepseek-v4-flash:cloud
+OLLAMA_MODEL=deepseek-v4-pro:cloud
 OLLAMA_TEMPERATURE=0.0
 ```
 
@@ -45,11 +45,13 @@ No code changes are needed — `src/agents/ollama_config.py` detects the `:cloud
 
 Per Ollama's catalog (subject to change — check [ollama.com/search?c=cloud](https://ollama.com/search?c=cloud)):
 
-- `deepseek-v4-flash:cloud` — **default**, 284B/13B MoE, matches pro quality at ~36% lower latency
-- `deepseek-v4-pro:cloud` — 1.6T MoE, strong tool calling, 1M context
-- `glm-5:cloud` — 744B/40B MoE, fastest in the eval matrix (LangChain's own DeepAgents reference model)
+- `deepseek-v4-pro:cloud` — **default**, 1.6T MoE, strong tool calling, 1M context
 - `kimi-k2.6:cloud`, `minimax-m3:cloud`, `nemotron-3-ultra:cloud` — other frontier options scored in the matrix
 - `gpt-oss:120b-cloud` — open-weights baseline
+
+Retired (HTTP 410): `deepseek-v4-flash:cloud` and `qwen3.5:397b-cloud` (2026-09-25), `glm-5:cloud` and
+`gemini-3-flash-preview:cloud` (2026-07-15). `ollama list` still shows retired `:cloud` entries, so
+test a model with a one-token request before relying on it.
 
 These were all benchmarked in the 10-model cloud sweep — see `docs/development/2026-06-14_deepagents-0.6-upgrade.md` and the `netbox-benchmark-v2` results. The Pydantic validator at `src/utils/config.py` gates `OLLAMA_MODEL` against an `allowed_prefixes` list (currently `gpt-oss:`, `qwen2.5:`, `qwen2:`, `qwen3-coder:`, `deepseek-r1:`, `deepseek-r:`, `deepseek-v3.1:`, `deepseek-v4-pro:`, `deepseek-v4-flash:`, `llama3.1:`, `llama3.2:`, `llama3:`, `mixtral:`). Add new prefixes there, or set `DEBUG=true` to bypass validation. Note: the **eval harness** (`tests/eval/run_matrix.py`) bypasses this validator entirely via `load_netbox_config()`, so it can test arbitrary models without editing the allowlist.
 

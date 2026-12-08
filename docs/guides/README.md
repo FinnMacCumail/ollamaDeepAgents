@@ -34,11 +34,11 @@ loop with automated scoring on a fixed dataset.
 ./venv/bin/python -m tests.eval.run_matrix
 
 # Score specific models
-EVAL_MODELS="ollama:deepseek-v4-flash:cloud,ollama:glm-5:cloud" \
+EVAL_MODELS="ollama:deepseek-v4-pro:cloud,ollama:kimi-k2.6:cloud" \
   ./venv/bin/python -m tests.eval.run_matrix
 
 # Regression check after an agent change (bypass skip-completed)
-EVAL_FORCE_RERUN=1 EVAL_MODELS="ollama:deepseek-v4-flash:cloud" \
+EVAL_FORCE_RERUN=1 EVAL_MODELS="ollama:deepseek-v4-pro:cloud" \
   ./venv/bin/python -m tests.eval.run_matrix
 ```
 
