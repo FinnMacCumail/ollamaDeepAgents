@@ -1,138 +1,99 @@
 # NetBox DeepAgents Query System
 
-An intelligent NetBox infrastructure query system built on the **DeepAgents 0.6** framework. It
-answers natural-language questions against NetBox data, working around the NetBox MCP server's
-strict filter constraints through automatic error recovery and progressive knowledge disclosure.
+Ask plain-English questions about a [NetBox](https://netbox.dev/) inventory and get an answer
+from an AI agent that reads NetBox for you. Built on LangChain's **DeepAgents 0.7.5**, it runs
+on a model served on your own machine or on a hosted one, from a terminal or a browser chat.
 
-Inference runs through one of two interchangeable backends (one-line `.env` switch):
-- **Ollama** — local models *and* Ollama Cloud frontier models (`:cloud`). Default:
-  `deepseek-v4-pro:cloud`.
-- **llama.cpp** — OpenAI-compatible server for the fully-local / privacy-critical path (llama-server, or a llama.cpp-derived server such as Strata; see `docs/setup/llamacpp.md`).
+The agent is read-only. It cannot change NetBox.
 
-## 🎯 Key Features
-
-- **Dual backend**: Ollama (local + Cloud) or llama.cpp, selected via `LLM_BACKEND`
-- **Automatic Filter Recovery**: converts MCP filter violations into recoverable structured errors
-- **Read-only GraphQL tool + routing**: `netbox_graphql` retrieves nested/cross-model data in one server-side query (complements the MCP tools; mutations rejected via AST inspection). A routing skill teaches the model when to prefer it, generalising to any NetBox type via runtime schema introspection. Measured A/B: correctness win on cross-domain queries (the IP-allocation hallucination trap went 0.5→1.0 on both production models) at a ~2× tool-call cost — see [dev note](docs/development/2026-07-20_netbox-graphql-read-tool.md) + [A/B](docs/traces/2026-07-21_netbox-benchmark-v4_graphql.md)
-- **Progressive Skills System**: loads NetBox domain knowledge just-in-time
-- **Model-matrix evaluation**: LangSmith-based harness (`tests/eval/`) scoring models on a fixed benchmark
-- **Real-time Streaming**: responsive conversational interface
-
-> **Privacy note:** the default Ollama Cloud path sends queries and tool results to `ollama.com`.
-> Use the [llama.cpp backend](docs/setup/llamacpp.md) for data-never-leaves-the-box operation.
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Python 3.11+
-- NetBox instance with API access + the NetBox MCP server
-- One inference backend: Ollama (local daemon and/or Cloud Pro subscription) **or** a llama.cpp server
-
-### Installation
-
-1. Clone and install:
-```bash
-git clone https://github.com/yourusername/netbox-deepagents-ollama.git
-cd netbox-deepagents-ollama
-pip install -e .                     # pulls deepagents>=0.6.10
+```
+You:    How many firewalls are there, and how many per site?
+Agent:  looks up the Firewall role, lists the devices with that role, groups them by site,
+        and answers with the total and a per-site table
 ```
 
-2. Pick a backend and model:
-```bash
-# Ollama Cloud (default): see docs/setup/ollama-cloud.md
-ollama signin && ollama run deepseek-v4-pro:cloud "hi"
-# or a local Ollama model:  ollama pull qwen2.5:32b
-# or llama.cpp:             see docs/setup/llamacpp.md
-```
+## What it does
 
-3. Configure environment, then run:
+- **Answers from live NetBox data** through the NetBox MCP server's four read tools, plus two
+  read-only GraphQL tools for nested, cross-model questions.
+- **Catches bad queries before they reach NetBox.** NetBox ignores a filter it does not
+  recognise and returns the whole table with HTTP 200. Filter names and values are checked
+  against NetBox's own OpenAPI schema first, and a rejected call comes back with the working
+  form in the message so the model can correct itself.
+- **Labels every list result** with how many items matched, how many were returned and whether
+  the list is complete, and warns when a filter was silently dropped.
+- **Loads NetBox know-how on demand** through DeepAgents skills, keeping the prompt small.
+- **Runs on two interchangeable model backends**, switched with one line in `.env`.
+- **Browser chat** with streaming answers, visible tool activity, cancel, conversations that
+  survive a restart, and live token and context figures.
+- **Measured, not estimated**: a 90-question benchmark scored through LangSmith gates changes.
+
+## Model backends
+
+| `LLM_BACKEND` | What it talks to | Notes |
+|---|---|---|
+| `llamacpp` | Any server with the OpenAI chat API: Strata, `llama-server`, other llama.cpp-derived servers | In day-to-day use: Qwen3.8-Flash-Next (176B) on a local Strata server. [Setup](docs/setup/llamacpp.md) |
+| `ollama` | Ollama, local models or Ollama Cloud (`:cloud`) | Configured cloud model: `deepseek-v4-pro:cloud`. [Setup](docs/setup/ollama-cloud.md) |
+
+**Privacy.** With the local backend, inference stays on the machine. With Ollama Cloud, queries
+and tool results are sent to `ollama.com`. LangSmith tracing is separate from both: while it is
+on, questions and the NetBox data the agent reads are sent to LangSmith on either backend.
+See [LangSmith setup](docs/setup/langsmith.md).
+
+## Quick start
+
+Requirements: Python 3.11+, a NetBox instance with an API token (read-only is enough and is
+recommended), the [NetBox MCP server](https://github.com/netboxlabs/netbox-mcp-server), and one
+model backend.
+
 ```bash
-cp .env.example .env                 # edit with your values
+git clone https://github.com/FinnMacCumail/ollamaDeepAgents.git
+cd ollamaDeepAgents
+python -m venv venv
+./venv/bin/pip install -e .          # add ".[web]" for the browser chat
+cp .env.example .env                 # then edit: NetBox URL and token, backend, model
 ./venv/bin/python -m src.main
 ```
 
-## 📋 Configuration
+## Configuration
 
-Create a `.env` file with:
+`.env.example` lists every variable with comments. The essentials:
 
 ```env
-# Backend selection
-LLM_BACKEND=ollama                       # ollama | llamacpp
-
 # NetBox
 NETBOX_URL=http://localhost:8000
 NETBOX_TOKEN=your-netbox-api-token
 MCP_SERVER_PATH=/path/to/netbox-mcp-server
 
-# Ollama (local + cloud)
-OLLAMA_MODEL=deepseek-v4-pro:cloud       # default; gpt-oss:20b if unset
-OLLAMA_BASE_URL=http://localhost:11434
+# Backend
+LLM_BACKEND=llamacpp                     # llamacpp | ollama
 
-# llama.cpp backend (when LLM_BACKEND=llamacpp)
-LLAMACPP_BASE_URL=http://localhost:8080/v1
-LLAMACPP_MODEL=Qwen_Qwen3-14B-Q5_K_M.gguf
+# Local server (LLM_BACKEND=llamacpp)
+LLAMACPP_BASE_URL=http://127.0.0.1:8080/v1
+LLAMACPP_MODEL=qwen3.8-flash-next-unsloth-ud-q4_k_xl   # the name your server reports
+LLAMACPP_API_KEY=not-needed                             # or your server's key
+
+# Ollama (LLM_BACKEND=ollama)
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=deepseek-v4-pro:cloud
 
 # LangSmith tracing (optional; never commit a real key)
 LANGCHAIN_API_KEY=lsv2_pt_xxxxxxxx
+LANGCHAIN_PROJECT=netbox-deepagents-llamacpp
 LANGCHAIN_TRACING_V2=true
-
-# Dev
-DEBUG=false                              # DEBUG=true bypasses the model-prefix validator
 ```
 
-See `docs/setup/` for backend-specific guides (Ollama Cloud, llama.cpp, LangSmith).
+## Usage
 
-## 💡 Usage Examples
-
-### Interactive Mode
+### Terminal
 
 ```bash
-python -m src.main
-
-NetBox Query> Show all devices in site NYC-DC1
-# Returns devices with automatic filter handling
-
-NetBox Query> List cables connected to router01
-# Automatically uses two-step query to avoid filter errors
+./venv/bin/python -m src.main                                  # interactive
+./venv/bin/python -m src.main --batch "How many sites are there?" "List racks at site X"
+./venv/bin/python -m src.main --model <name>                   # try a model without editing .env
 ```
 
-### Batch Mode
-
-```bash
-python -m src.main --batch \
-  "Count devices in production" \
-  "Show all active circuits" \
-  "Find interfaces on switch01"
-```
-
-### Python API
-
-```python
-import asyncio
-from src.agents.netbox_agent import create_netbox_agent
-
-async def main():
-    agent = await create_netbox_agent()
-
-    # Simple query
-    response = await agent.query_sync("Show all sites")
-    print(response)
-
-    # Streaming response
-    async for chunk in agent.query("List devices in rack R01"):
-        print(chunk, end="")
-
-    await agent.cleanup()
-
-asyncio.run(main())
-```
-
-### Web Chat
-
-A browser front end over the same agent, with token-level streaming, tool-call display,
-cancel, per-conversation memory, and a live context gauge / token ledger fed by llama-server's
-own `usage` and `timings`.
+### Browser chat
 
 ```bash
 ./venv/bin/pip install -e ".[web]"
@@ -140,190 +101,154 @@ own `usage` and `timings`.
 cd frontend && npm install && npm run dev   # UI on http://localhost:3010
 ```
 
-Full run book, ports and troubleshooting: [docs/setup/web-chat.md](docs/setup/web-chat.md).
+Run book, ports and troubleshooting: [docs/setup/web-chat.md](docs/setup/web-chat.md).
 
-## 🔧 How It Works
+### Python
 
-### MCP Filter Constraints
-
-The NetBox MCP server has strict filter limitations:
-
-❌ **Not Supported:**
-- Multi-hop filters: `device__site_id`
-- Django lookups: `name__icontains`
-- Relationship traversals: `interface__device__name`
-
-✅ **Supported:**
-- Direct ID filters: `{"device_id": 123}`
-- Exact matches: `{"name": "exact-name"}`
-- Simple fields: `{"status": "active"}`
-
-### Automatic Recovery
-
-When a filter fails, the system:
-
-1. **Detects** the invalid filter pattern
-2. **Generates** a recovery strategy (two-step query or search)
-3. **Retries** with the corrected approach
-4. **Succeeds** where baseline implementations fail
-
-### Example Recovery
-
-**Failed Query:** "Show cables for device router01"
-
-**Baseline Approach (Fails):**
 ```python
-cables = netbox_get_objects("dcim.cable", {"termination_a__device_id": 19})
-# ERROR: Invalid filter
+import asyncio
+from src.agents.netbox_agent import create_netbox_agent
+
+async def main():
+    agent = await create_netbox_agent()          # backend and model from .env
+    print(await agent.query_sync("Show all sites"))
+    async for chunk in agent.query("List devices in rack R01"):
+        print(chunk, end="")
+    await agent.cleanup()
+
+asyncio.run(main())
 ```
 
-**Our Approach (Succeeds):**
+## How it works
+
+### The problem
+
+The NetBox MCP server accepts a narrow set of filters, and NetBox itself fails quietly:
+
+- **Multi-hop filters are rejected**: `device__site_id`, `termination_a__device_id`.
+- **Relationships need an ID or slug**, never a display name.
+- **Unknown or unsupported filters are ignored, not refused.** `site_id__in`, a relation with
+  `__empty`, `within` on IP addresses: each returns every row with HTTP 200. An agent that
+  trusts the result then counts the wrong thing.
+
+### What the agent does about it
+
+1. **Validates each call** against an allow-list of lookup suffixes and a vendored index of
+   NetBox's OpenAPI schema (filter names and enum values). GraphQL queries are validated
+   against the introspected schema.
+2. **Returns a structured error** naming the working alternative, which the model reads and
+   retries. For example, `device_role_id` is rejected with the suggestion `role_id`.
+3. **Resolves names in two steps**: find the object, then filter by its ID.
+4. **Heads each list result** with matched and returned counts, and probes any filter that
+   came back with the whole table to name the one NetBox dropped.
+
 ```python
-# Step 1: Get device by name
-device = netbox_get_objects("dcim.device", {"name": "router01"})
-# Step 2: Use device ID
-cables = netbox_get_objects("dcim.cable", {"device_id": device['id']})
+# Rejected before it reaches NetBox: multi-hop filter
+netbox_get_objects("dcim.cable", {"termination_a__device_id": 19})
+
+# What the agent does instead
+device = netbox_get_objects("dcim.device", {"name": "router01"})     # step 1: name -> ID
+cables = netbox_get_objects("dcim.cable", {"device_id": device_id})  # step 2: filter by ID
 ```
 
-## 📊 Performance Metrics
+Full rules: [docs/reference/mcp-constraints.md](docs/reference/mcp-constraints.md) and
+[AGENTS.md](AGENTS.md).
 
-Quality and latency are now measured empirically by the model-matrix eval harness against the
-fixed `netbox-benchmark-v2` dataset, not estimated. Representative result for the default model at the time
-(`deepseek-v4-flash:cloud`, retired by Ollama Cloud on 2026-09-25): entity-coverage ~0.95, completeness ~1.00 across the four benchmark
-queries; per-query wall time ranges from ~15s (single-object) to ~90s (multi-aspect / cross-
-relationship). See `tests/eval/` and the experiment results on LangSmith, plus
-`docs/development/2026-06-14_deepagents-0.6-upgrade.md` for the latest measured baselines.
+## Measured results
 
-## 🏗️ Architecture
+Quality is scored on fixed question sets through LangSmith, with a judge model checking each
+answer against a reference.
+
+| Benchmark | Data | Latest full run (local model on Strata) |
+|---|---|---|
+| `netbox-benchmark-v5`, 90 questions in three difficulty tiers | NetBox demo data plus a seeded tenant | 2026-11-10: correctness **0.961**, completeness 0.972, 8,060 s agent time, 384 model calls |
+| `netbox-benchmark-v6`, 90 generated questions | A real-world import in a second NetBox instance | 2026-12-07: correctness **1.0**, completeness 0.983, 2,832 s agent time |
+
+v6 is passed on every question, so it works as a regression floor and does not yet separate
+good changes from neutral ones. Score tables are in [docs/traces/](docs/traces/); the reasoning
+behind each change is in [docs/development/](docs/development/).
+
+## Project layout
 
 ```
 ├── src/
-│   ├── main.py              # CLI entry point
-│   ├── agents/              # Agent factory + backend model setup
-│   │   ├── netbox_agent.py  #   core factory + HarnessProfile (Workaround B)
-│   │   ├── ollama_config.py #   Ollama (local + :cloud)
-│   │   └── llamacpp_config.py
-│   ├── middleware/          # filter_recovery.py, metrics.py
-│   ├── tools/               # netbox_tools.py (MCP client, validator)
-│   ├── skills/              # netbox-mcp-filters/ (progressive disclosure)
-│   └── utils/               # config.py, logging.py
-├── tests/
-│   ├── eval/                # model-matrix evaluation harness (LangSmith)
-│   ├── spike/               # QuickJS PTC verification spikes
-│   └── test_*.py            # unit / integration tests
-└── docs/                    # development/, setup/, guides/, reference/, traces/
+│   ├── main.py              # CLI
+│   ├── agents/              # agent factory, Ollama and llama.cpp model setup
+│   ├── tools/               # MCP client + filter validator, GraphQL tools, OpenAPI filter index
+│   ├── middleware/          # filter-error recovery, metrics
+│   ├── skills/              # netbox-mcp-filters, netbox-graphql (loaded on demand)
+│   ├── web/                 # FastAPI + WebSocket backend for the browser chat
+│   └── utils/               # config, logging, LangSmith run reads
+├── frontend/                # Nuxt 3 chat UI
+├── scripts/                 # benchmark seeding and generation, CSV importer, filter-index builder
+├── tests/                   # unit tests; eval/ holds the benchmark runners
+└── docs/                    # setup/, development/, reference/, guides/, traces/
 ```
 
-### Key Components
-
-- **DeepAgents 0.6 framework** with a custom middleware stack + Workaround-B HarnessProfile
-- **Dual backend**: Ollama (local + Cloud) / llama.cpp
-- **Skills System**: just-in-time NetBox knowledge loading
-- **Recovery Middleware**: filter violations → recoverable structured errors
-- **Eval harness**: LangSmith model-matrix scoring (`tests/eval/`)
-
-See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) for the full architecture.
-
-## 🧪 Testing
-
-Run the test suite:
+## Testing
 
 ```bash
-# Unit / integration tests
-./venv/bin/python -m pytest tests/test_filters.py -v             # Filter validator
-./venv/bin/python -m pytest tests/test_netbox_integration.py -v  # Agent init + query
-./venv/bin/python -m pytest tests/test_ollama_models.py -v       # Model compatibility
-
-# Model-matrix evaluation (LangSmith) — quality gate after agent changes
-./venv/bin/python -m tests.eval.run_matrix
-EVAL_FORCE_RERUN=1 EVAL_MODELS="ollama:deepseek-v4-pro:cloud" \
-  ./venv/bin/python -m tests.eval.run_matrix   # single-model regression check
+./venv/bin/python -m pytest tests/test_filters.py -v      # filter validator
+./venv/bin/python -m pytest tests/ -q                     # everything
 ```
 
-The eval harness scores models against the fixed `netbox-benchmark-v2` dataset
-(entity coverage, completeness, tool-call efficiency). See `tests/eval/` and
-`docs/development/2026-06-03_langsmith-evaluation-research.md`.
+A known handful of tests need a live NetBox or a running Ollama and fail without them.
 
-## 🤖 Supported Models
+The benchmark runners in `tests/eval/` are the quality gate after any change to the framework,
+middleware, skills or prompt. They take no arguments: **any invocation starts a real run**.
+The command and its preconditions are in [CLAUDE.md](CLAUDE.md), under *Development Workflow*.
 
-Selected via `OLLAMA_MODEL` (or `--model`). Benchmarked in the 10-model cloud sweep:
-- **deepseek-v4-pro:cloud** — default; 1.6T frontier MoE
-- **kimi-k2.6:cloud**, **minimax-m3:cloud**, **nemotron-3-ultra:cloud** — other frontier options
-- Retired by Ollama Cloud (HTTP 410): **deepseek-v4-flash:cloud** (the previous default,
-  2026-09-25), **qwen3.5:397b-cloud** (2026-09-25), **glm-5:cloud** (2026-07-15)
-- Local models (Ollama / llama.cpp): **qwen2.5:32b**, **gpt-oss:20b**, etc. — viable but the
-  matrix shows frontier models are needed for the hardest multi-aspect queries.
+## Models
 
-The model-prefix validator in `src/utils/config.py` gates `OLLAMA_MODEL`; add prefixes there or
-set `DEBUG=true` to experiment with others.
+- **Local:** Qwen3.8-Flash-Next (176B mixture-of-experts, `UD-Q4_K_XL`) is the first local
+  model to pass the benchmark's simple tier; smaller local models tried before it did not.
+- **Ollama Cloud, answering as of 2026-12-08:** `deepseek-v4-pro`, `kimi-k2.6`, `minimax-m3`,
+  `nemotron-3-ultra`, `nemotron-3-super`, `gpt-oss:120b` (all `:cloud`).
+- **Retired by Ollama Cloud (HTTP 410):** `deepseek-v4-flash` and `qwen3.5:397b` (2026-09-25),
+  `glm-5` and `gemini-3-flash-preview` (2026-07-15). `ollama list` still shows retired
+  entries; test a cloud model with one request before relying on it.
 
-## 🔍 Troubleshooting
+`OLLAMA_MODEL` is checked against a list of allowed prefixes in `src/utils/config.py`. Add a
+prefix there, or set `DEBUG=true`, to try another model.
 
-### Common Issues
+## Troubleshooting
 
-**"Invalid filter" errors:**
-- The system should automatically recover
-- Check logs for recovery attempts
-- Ensure skills are loaded from `src/skills/`
+| Symptom | Check |
+|---|---|
+| `model_not_found` from the local server | `LLAMACPP_MODEL` must match the name the server reports. See [llama.cpp setup](docs/setup/llamacpp.md). |
+| HTTP 410 from Ollama | The cloud model has been retired. Pick one from the list above. |
+| NetBox authentication errors | `NETBOX_URL` and `NETBOX_TOKEN` in `.env`; the token needs read permission. |
+| An answer counts far too many items | A filter may have been ignored. Look for a `WARNING` line at the top of the tool result in the trace. |
+| Web chat will not connect | Backend on :8010 and frontend on :3010 must both be running. See [web chat setup](docs/setup/web-chat.md). |
 
-**Ollama connection failed:**
-```bash
-# Check Ollama is running
-ollama list
-ollama serve  # Start if needed
-```
+## Documentation
 
-**NetBox authentication:**
-- Verify NETBOX_URL and NETBOX_TOKEN in `.env`
-- Check token has appropriate permissions
+- [Documentation index](docs/README.md)
+- Setup: [local model server](docs/setup/llamacpp.md), [Ollama Cloud](docs/setup/ollama-cloud.md),
+  [LangSmith](docs/setup/langsmith.md), [web chat](docs/setup/web-chat.md)
+- [Development notes](docs/development/): dated decisions with their evidence
+- [Architecture](docs/reference/architecture.md) and
+  [MCP constraints](docs/reference/mcp-constraints.md)
+- [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md): project context and engineering conventions
+- [Skills guide](src/skills/README.md)
+- Research write-up: <https://finnmaccumail.github.io/rtf-research/>
 
-## 📚 Documentation
+## Roadmap
 
-### Core Documentation
-- [Documentation Index](docs/README.md) - Complete documentation overview
-- [Setup Guides](docs/setup/) - Installation and configuration
-- [Reference Documentation](docs/reference/) - Technical details
+- Composite read tools: one call that runs a short lookup sequence and returns a summary
+  ([plan](docs/development/2026-11-23_netbox-platform-mcp-plan.md))
+- Bring the local NetBox MCP server copy in line with the current upstream release
+- A harder tier for the v6 benchmark
+- Re-run the cloud model comparison on the current code
 
-### Quick Links
-- [Architecture Overview](docs/reference/architecture.md)
-- [MCP Constraints Detail](docs/reference/mcp-constraints.md)
-- [Ollama Model Comparison](docs/reference/ollama-models.md)
-- [llama.cpp Setup](docs/setup/llamacpp.md)
-- [LangSmith Tracing](docs/setup/langsmith.md)
-- [Skills Development](src/skills/README.md)
+## License
 
-## 🤝 Contributing
+MIT. See [LICENSE](LICENSE).
 
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Ensure all tests pass
-5. Submit a pull request
+## Acknowledgments
 
-## 📄 License
-
-MIT License - See LICENSE file for details
-
-## 🙏 Acknowledgments
-
-- DeepAgents framework by LangChain
-- Ollama for local LLM inference
-- NetBox for infrastructure management
-- MCP protocol for tool integration
-
-## 📈 Roadmap
-
-- [ ] Add more Ollama model support
-- [ ] Implement caching layer
-- [ ] Create web interface
-- [ ] Add bulk operation support
-- [ ] Enhance metrics dashboard
-- [ ] Support for NetBox plugins
-
----
-
-**Note:** This project addresses critical limitations in NetBox MCP server filter handling —
-queries that fail in naive implementations succeed here via the `FilterValidator` + automatic
-error recovery and the progressive-disclosure skills system. Quality is tracked empirically by
-the `tests/eval/` model-matrix harness. See [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md)
-for the architecture and engineering conventions.
+- [DeepAgents](https://docs.langchain.com/oss/python/deepagents/overview), LangChain and
+  LangGraph
+- [NetBox](https://netbox.dev/) and the NetBox MCP server from NetBox Labs
+- Ollama and llama.cpp for model serving
+- The Model Context Protocol
