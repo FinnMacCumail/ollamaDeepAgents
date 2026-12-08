@@ -1,47 +1,57 @@
-# LangSmith Setup Guide
+# LangSmith setup
 
-Quick guide to enable LangSmith tracing for your ollamaDeepAgents project.
+LangSmith is LangChain's hosted service for recording and scoring agent runs. This project uses
+it for three things:
 
-## Why Enable LangSmith?
+1. **Tracing**: every question becomes a trace showing each model call and tool call, with
+   inputs, outputs, timings and token counts.
+2. **Evaluation**: the benchmark runners in `tests/eval/` store their datasets, experiments and
+   scores there.
+3. **Trace links in the web chat**: each answer carries a link to its own trace.
 
-LangSmith will help you:
-- 🐛 **Debug the messy output issue** - See exactly which messages are being streamed
-- 📊 **Compare Ollama vs llama.cpp** - Benchmark performance differences
-- 🔍 **Trace tool calls** - See which NetBox MCP tools are used and in what order
-- ⏱️ **Monitor performance** - Track response times and token usage
-- 🧪 **Test improvements** - Validate fixes to streaming output
+Tracing is optional. The agent runs the same with it off.
 
-## Setup Steps (5 minutes)
+*Last reviewed 2026-12-08 against `src/web/tracing.py`, `src/utils/langsmith_runs.py`,
+`tests/eval/` and `.env.example`.*
 
-### 1. Get Your LangSmith API Key
+## Before you turn it on: what leaves the machine
 
-1. Go to **[https://smith.langchain.com/](https://smith.langchain.com/)**
-2. Sign up or log in (free tier: 5,000 traces/month)
-3. Navigate to **Settings** → **API Keys**
-4. Click **Create API Key**
-5. Copy the key (starts with `lsv2_pt_...`)
+LangSmith is a cloud service. While tracing is on it receives:
 
-### 2. Configure Your .env File
+- every question asked
+- every tool call and its full result, meaning the NetBox data the agent read
+- every prompt and completion
 
-Edit `.env` and uncomment these lines (around line 32-37):
+This applies on both backends. Running the model locally keeps *inference* on the box; it does
+not keep traces there. If the NetBox instance holds data that must not leave the machine, turn
+tracing off for that work (`LANGCHAIN_TRACING_V2=false`, then restart the CLI or web backend).
+
+The NetBox API token is not part of what is traced: it reaches the tools through the
+environment, not through tool arguments.
+
+## Setup
+
+### 1. Get an API key
+
+Sign in at <https://smith.langchain.com/>, open **Settings → API Keys**, and create a key
+(it starts with `lsv2_`).
+
+### 2. Set three variables in `.env`
 
 ```bash
-# LangSmith Tracing (optional, for debugging and observability)
-# To enable: Get your API key from https://smith.langchain.com/
-# Then uncomment the lines below and add your key
-LANGCHAIN_API_KEY=lsv2_pt_YOUR_ACTUAL_KEY_HERE  # <-- Paste your key
+LANGCHAIN_API_KEY=lsv2_pt_your_key_here
 LANGCHAIN_PROJECT=netbox-deepagents-llamacpp
 LANGCHAIN_TRACING_V2=true
 ```
 
-**Important:**
-- Replace `lsv2_pt_YOUR_ACTUAL_KEY_HERE` with your real API key
-- Remove the `#` at the start of each line
-- Keep the project name as `netbox-deepagents-llamacpp` (or change to `netbox-deepagents-ollama` if using Ollama)
+- `LANGCHAIN_PROJECT` is the name traces are filed under. This project uses
+  `netbox-deepagents-llamacpp` for the local backend and `netbox-deepagents-ollama` for Ollama,
+  so the two do not mix.
+- The newer names `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` and `LANGSMITH_TRACING` are also
+  recognised.
+- `.env` is gitignored. Never commit a real key.
 
-### 3. Verify Configuration
-
-Confirm the env vars are loaded and the client can authenticate:
+### 3. Verify
 
 ```bash
 ./venv/bin/python -c "
@@ -49,157 +59,97 @@ from dotenv import load_dotenv; load_dotenv()
 import os
 from langsmith import Client
 assert os.getenv('LANGCHAIN_API_KEY'), 'LANGCHAIN_API_KEY not set'
-# A successful list call confirms the key authenticates:
 list(Client().list_datasets(limit=1))
-print('✅ LangSmith client authenticated OK')
+print('LangSmith client authenticated OK')
 "
 ```
 
-A `401 Unauthorized` here means the key is missing, expired, or revoked — rotate it
-at <https://smith.langchain.com/settings>. A clean exit means tracing is wired up.
+A `401 Unauthorized` means the key is missing, expired or revoked. A clean exit means the key
+works.
 
-### 4. Test with Your Agent
-
-Run your agent:
+### 4. Produce a trace
 
 ```bash
-python -m src.main
+./venv/bin/python -m src.main --batch "How many sites are there?"
 ```
 
-Make a query:
+Open <https://smith.langchain.com/>, choose the project named in `LANGCHAIN_PROJECT`, and the
+run is at the top of the list.
+
+## What a trace shows
+
+One trace per question. Inside it, in order:
+
 ```
-list all sites
-```
-
-### 5. View Traces in Dashboard
-
-1. Go to **[https://smith.langchain.com/](https://smith.langchain.com/)**
-2. Click on your project: **netbox-deepagents-llamacpp**
-3. You should see your traces!
-
-## What You'll See in Traces
-
-Each query creates a trace showing:
-
-### Timeline View
-```
-Query: "list all sites"
-│
-├─ Agent Planning (LLM call)
-│  ├─ Input: System prompt + user query
-│  └─ Output: Decision to use netbox_get_objects
-│
-├─ Tool: netbox_get_objects
-│  ├─ Input: {"object_type": "dcim.sites", "limit": 5}
-│  ├─ MCP Server Call
-│  └─ Output: Raw JSON (24 sites)
-│
-├─ Agent Formatting (LLM call)
-│  ├─ Input: Format this data for user
-│  └─ Output: Formatted table
-│
-└─ Final Response: "Here are the first 5 sites..."
+Question: "How many firewalls are there, and how many per site?"
+├─ model call      decides which tool to use
+├─ tool call       netbox_get_objects  (arguments, result, duration)
+├─ model call      reads the result, decides the next step
+├─ tool call       ...
+└─ model call      writes the answer
 ```
 
-### Metrics
-- **Total duration** - Time from query to response
-- **Token count** - Input/output tokens per LLM call
-- **Tool calls** - Number and type of NetBox MCP tools used
-- **Errors** - Any failures or retries
+For each model call: prompt and completion, input and output tokens, how many prompt tokens were
+served from cache, and the server's own compute time. For each tool call: the arguments sent,
+the result returned, and any validation error the agent recovered from. A typical question on
+this project is four to six model calls.
 
-## Analyzing Your Messy Output
+## Where LangSmith shows up in this project
 
-Remember the messy output from before? LangSmith will show you:
+### Web chat
 
-### Before Fix
-```
-Trace shows 7 message chunks:
-1. User query echo
-2. Tool call structure
-3. Raw JSON from NetBox (huge!)
-4. Intermediate processing
-5. Another JSON wrapper
-6. Final formatted response
-7. Duplicate response
+With tracing on, each answer in the web chat has a link that opens that turn's trace. The
+backend assigns the run id before the turn starts, so the link works while the answer is still
+streaming. With tracing off the link is absent. See [web-chat.md](web-chat.md).
+
+### Benchmarks
+
+The runners in `tests/eval/` sync a dataset to LangSmith, run the agent over it, and record
+scores (correctness, completeness, entity coverage, tool calls) as an experiment:
+
+```bash
+# 90 questions on the demo NetBox, local model
+EVAL_MODELS="llamacpp:<LLAMACPP_MODEL from .env>" EVAL_VARIANT=<short-name> EVAL_FORCE_RERUN=1 \
+  ./venv/bin/python -m tests.eval.run_matrix_v5
 ```
 
-### After Fix
-```
-Trace shows clean output:
-1. User query
-2. Tool call
-3. Final formatted response
-```
+The runners take no arguments: any invocation, including `--help`, starts a real run and
+creates an experiment. Each run also writes a score table to `docs/traces/`.
+
+### Trace reports
+
+Written analyses of individual traces live in `docs/traces/`, indexed in
+`docs/traces/README.md`.
+
+### Reading runs back in code
+
+LangSmith is retiring the v1 run-read endpoints behind `Client.list_runs` and
+`Client.read_run`: errors ramp up from 2026-12-08 and the endpoints are gone on 2027-01-31.
+Code that reads runs here goes through `src/utils/langsmith_runs.py`, a small wrapper over the
+v2 runs API (`query_runs`, `aquery_runs`, `aretrieve_run`). Use it for anything new.
+
+Not migrated, on purpose: the v3/v4 benchmark runners and the older helper script
+`scripts/fetch_run_details.py`. They will stop working when the old endpoints are removed.
+Details: `docs/development/2026-12-07_langsmith-smithdb-migration.md`.
+
+Tracing, datasets, experiments and feedback are unaffected by that retirement.
 
 ## Troubleshooting
 
-### Script Says "Not Configured"
+| Symptom | Check |
+|---|---|
+| No traces appear | `LANGCHAIN_TRACING_V2` must be `true` and the process restarted after editing `.env`. Confirm with `./venv/bin/python -c "from dotenv import load_dotenv; load_dotenv(); import os; print(os.getenv('LANGCHAIN_TRACING_V2'))"`. |
+| Traces appear under the wrong project | `LANGCHAIN_PROJECT` is read at startup. Check its value, restart. |
+| `401 Unauthorized` | Key copied incompletely, has trailing spaces, or was revoked. Create a new one. |
+| No trace link in the web chat | Tracing is off, or the key is not set, in the web backend's environment. |
+| `410 Gone` when reading runs | Code is calling the retired v1 read endpoints. Use `src/utils/langsmith_runs.py`. |
 
-Make sure you:
-- Uncommented the lines in `.env` (removed the `#`)
-- Added your actual API key
-- Saved the `.env` file
+## Related
 
-### No Traces Appearing
-
-Check:
-```bash
-# Verify environment variables are loaded
-python -c "import os; from dotenv import load_dotenv; load_dotenv(); print(f'Tracing: {os.getenv(\"LANGCHAIN_TRACING_V2\")}')"
-```
-
-Should output: `Tracing: true`
-
-### API Key Invalid
-
-- Check you copied the full key (starts with `lsv2_pt_`)
-- Make sure there are no extra spaces
-- Try creating a new API key in the LangSmith dashboard
-
-## Privacy Note
-
-LangSmith will receive:
-- ✅ Your queries
-- ✅ Tool calls and responses
-- ✅ LLM prompts and completions
-- ❌ NetBox API token (automatically redacted by MCP server)
-
-To disable tracing for sensitive queries:
-```bash
-# In .env, set to false
-LANGCHAIN_TRACING_V2=false
-```
-
-## Next Steps
-
-After enabling LangSmith:
-
-1. **Compare backends** - Run same queries with Ollama vs llama.cpp
-   - Change `LLM_BACKEND=ollama` and `LANGCHAIN_PROJECT=netbox-deepagents-ollama`
-   - Run queries
-   - Compare traces between projects
-
-2. **Analyze patterns** - Check which queries work best
-   - Look for queries with many tool calls
-   - Find slow responses
-   - Identify common failures
-
-3. **Optimize** - Use trace insights to improve
-   - Reduce unnecessary tool calls
-   - Fix streaming output issues
-   - Improve system prompts
-
-4. **Use analysis scripts** - Adapt tools from `/home/ola/dev/rnd/langOllama`
-   - `analyze_traces.py` - Generate reports
-   - `compare_traces.py` - Compare runs
-
-## Resources
-
-- **Full Guide**: `docs/guides/langsmith-tracing.md`
-- **Evaluation harness**: `tests/eval/` (model-matrix testing) — run via `./venv/bin/python -m tests.eval.run_matrix`
-- **LangSmith Docs**: https://docs.smith.langchain.com/
-- **Dashboard**: https://smith.langchain.com/
-
----
-
-**Need help?** Re-run the verification snippet in §3 to diagnose connectivity/auth issues.
+- `docs/guides/langsmith-tracing.md`: longer walkthrough of reading traces (written May 2026;
+  its setup steps are superseded by this page)
+- `docs/development/2026-06-03_langsmith-evaluation-research.md`: why the evaluation harness is
+  built the way it is
+- `docs/development/2026-12-07_langsmith-smithdb-migration.md`: the runs-API change
+- [LangSmith observability docs](https://docs.langchain.com/langsmith/observability)
+- [LangSmith evaluation concepts](https://docs.langchain.com/langsmith/evaluation-concepts)
