@@ -262,8 +262,8 @@ skill, prompt, validator), re-run `netbox-benchmark-v5` on the local model
 (`EVAL_MODELS="llamacpp:<LLAMACPP_MODEL>" EVAL_VARIANT=<name> EVAL_FORCE_RERUN=1
 ./venv/bin/python -m tests.eval.run_matrix_v5`, with `NETBOX_URL` on the demo instance) and
 confirm correctness and agent time hold vs the most recent full v5 run in `docs/traces/` before
-merging. `EVAL_MODELS` is required: the runner's default, `deepseek-v4-flash:cloud`, is retired
-on Ollama Cloud. Full wording in CLAUDE.md, "Development Workflow".
+merging. `EVAL_MODELS` is required to select the local model: the runner's default is the
+Ollama Cloud model `deepseek-v4-pro:cloud`. Full wording in CLAUDE.md, "Development Workflow".
 
 Cost note: a full 10-model cloud sweep can exhaust the Ollama Cloud Pro **session** window
 (429s). The runner fails fast on quota; re-run later and skip-completed picks up the remainder.

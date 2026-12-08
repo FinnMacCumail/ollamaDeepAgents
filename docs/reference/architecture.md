@@ -217,7 +217,7 @@ devices = get_devices(site_id=site.id)
 
 Performance is measured empirically by the model-matrix eval harness (`tests/eval/`) against
 the fixed `netbox-benchmark-v2` dataset, not estimated. Representative wall times for the default
-`deepseek-v4-flash:cloud` (these are model- and load-dependent — re-run the harness for current
+at the time, `deepseek-v4-flash:cloud` (retired by Ollama Cloud on 2026-09-25; these are model- and load-dependent — re-run the harness for current
 figures):
 
 | Query class | Wall time (approx) | Tool calls |

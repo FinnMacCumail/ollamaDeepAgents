@@ -15,7 +15,8 @@ Inference runs through one of two interchangeable backends (one-line `.env` swit
   backend in day-to-day use since 2026-11-08: the Strata server on `127.0.0.1:8080` serving
   Qwen3.8-Flash-Next (`docs/development/2026-11-08_strata-inference-server.md`).
 - **Ollama** (`LLM_BACKEND=ollama`) — local models *and* Ollama Cloud frontier models (`:cloud`
-  suffix). Its configured model is `deepseek-v4-flash:cloud`.
+  suffix). Its configured model is `deepseek-v4-pro:cloud`
+  (`deepseek-v4-flash:cloud`, the previous default, was retired by Ollama Cloud on 2026-09-25).
 
 Privacy note: the Ollama Cloud path sends queries and tool results to `ollama.com`. The
 llama.cpp backend (see `docs/setup/llamacpp.md`) keeps inference on the box. LangSmith tracing
@@ -100,7 +101,7 @@ ollamaDeepAgents/
 - **Framework:** DeepAgents 0.7.5 (LangChain 1.3.x + LangGraph 1.2.x, LangSmith 0.10.x)
 - **Inference:** llama.cpp-compatible server (Strata) or Ollama (local + Cloud), selected via
   `LLM_BACKEND`
-- **Models:** Qwen3.8-Flash-Next on the llama.cpp backend; `deepseek-v4-flash:cloud` on Ollama
+- **Models:** Qwen3.8-Flash-Next on the llama.cpp backend; `deepseek-v4-pro:cloud` on Ollama
   (code fallback `gpt-oss:20b` when `OLLAMA_MODEL` is unset)
 - **Tools:** NetBox MCP server (stdio transport, 4 tools) plus two read-only GraphQL tools
 - **Observability:** LangSmith tracing + the `tests/eval/` harness (v5 and v6 benchmarks)
@@ -157,7 +158,7 @@ MCP_SERVER_PATH=/path/to/netbox-mcp-server
 
 # Ollama (local + cloud)
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=deepseek-v4-flash:cloud     # default; gpt-oss:20b if unset
+OLLAMA_MODEL=deepseek-v4-pro:cloud       # default; gpt-oss:20b if unset
 OLLAMA_TEMPERATURE=0.0
 
 # llama.cpp backend (when LLM_BACKEND=llamacpp)
@@ -188,7 +189,7 @@ harness so it can test arbitrary models without tripping the validator).
 ./venv/bin/python -m src.main --batch "query 1" "query 2"
 
 # Override model without editing .env
-./venv/bin/python -m src.main --model deepseek-v4-flash:cloud
+./venv/bin/python -m src.main --model deepseek-v4-pro:cloud
 
 # Web chat (backend :8010, then frontend :3010) — see docs/setup/web-chat.md
 ./venv/bin/python -m src.web
@@ -217,8 +218,8 @@ EVAL_MODELS="ollama:glm-5:cloud,ollama:kimi-k2.6:cloud" ./venv/bin/python -m tes
   EVAL_MODELS="llamacpp:<LLAMACPP_MODEL from .env>" EVAL_VARIANT=<short-name> EVAL_FORCE_RERUN=1 \
     ./venv/bin/python -m tests.eval.run_matrix_v5
   ```
-  - `EVAL_MODELS` is required: the runner's built-in default is `deepseek-v4-flash:cloud`,
-    which Ollama Cloud retired (HTTP 410).
+  - `EVAL_MODELS` is required to select the local model: the runner's built-in default is the
+    Ollama Cloud model `deepseek-v4-pro:cloud`.
   - v5 is scored against the demo instance, so `NETBOX_URL` must point at `:8000`, not the
     imported instance on `:8001` (that one has its own set, `run_matrix_v6`).
   - The runner takes no arguments: any invocation, including `--help`, starts a real run.

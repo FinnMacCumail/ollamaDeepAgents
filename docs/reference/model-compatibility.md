@@ -137,8 +137,8 @@ allowed_prefixes = [
     "deepseek-r1:",
     "deepseek-r:",
     "deepseek-v3.1:",
-    "deepseek-v4-pro:",
-    "deepseek-v4-flash:",   # current default family
+    "deepseek-v4-pro:",     # current Ollama default
+    "deepseek-v4-flash:",   # retired by Ollama Cloud 2026-09-25
     "llama3.1:",
     "llama3.2:",
     "llama3:",

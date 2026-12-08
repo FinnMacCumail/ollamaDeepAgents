@@ -6,7 +6,7 @@ strict filter constraints through automatic error recovery and progressive knowl
 
 Inference runs through one of two interchangeable backends (one-line `.env` switch):
 - **Ollama** — local models *and* Ollama Cloud frontier models (`:cloud`). Default:
-  `deepseek-v4-flash:cloud`.
+  `deepseek-v4-pro:cloud`.
 - **llama.cpp** — OpenAI-compatible server for the fully-local / privacy-critical path (llama-server, or a llama.cpp-derived server such as Strata; see `docs/setup/llamacpp.md`).
 
 ## 🎯 Key Features
@@ -41,7 +41,7 @@ pip install -e .                     # pulls deepagents>=0.6.10
 2. Pick a backend and model:
 ```bash
 # Ollama Cloud (default): see docs/setup/ollama-cloud.md
-ollama signin && ollama run deepseek-v4-flash:cloud "hi"
+ollama signin && ollama run deepseek-v4-pro:cloud "hi"
 # or a local Ollama model:  ollama pull qwen2.5:32b
 # or llama.cpp:             see docs/setup/llamacpp.md
 ```
@@ -66,7 +66,7 @@ NETBOX_TOKEN=your-netbox-api-token
 MCP_SERVER_PATH=/path/to/netbox-mcp-server
 
 # Ollama (local + cloud)
-OLLAMA_MODEL=deepseek-v4-flash:cloud     # default; gpt-oss:20b if unset
+OLLAMA_MODEL=deepseek-v4-pro:cloud       # default; gpt-oss:20b if unset
 OLLAMA_BASE_URL=http://localhost:11434
 
 # llama.cpp backend (when LLM_BACKEND=llamacpp)
@@ -188,8 +188,8 @@ cables = netbox_get_objects("dcim.cable", {"device_id": device['id']})
 ## 📊 Performance Metrics
 
 Quality and latency are now measured empirically by the model-matrix eval harness against the
-fixed `netbox-benchmark-v2` dataset, not estimated. Representative result for the default model
-(`deepseek-v4-flash:cloud`): entity-coverage ~0.95, completeness ~1.00 across the four benchmark
+fixed `netbox-benchmark-v2` dataset, not estimated. Representative result for the default model at the time
+(`deepseek-v4-flash:cloud`, retired by Ollama Cloud on 2026-09-25): entity-coverage ~0.95, completeness ~1.00 across the four benchmark
 queries; per-query wall time ranges from ~15s (single-object) to ~90s (multi-aspect / cross-
 relationship). See `tests/eval/` and the experiment results on LangSmith, plus
 `docs/development/2026-06-14_deepagents-0.6-upgrade.md` for the latest measured baselines.
@@ -236,7 +236,7 @@ Run the test suite:
 
 # Model-matrix evaluation (LangSmith) — quality gate after agent changes
 ./venv/bin/python -m tests.eval.run_matrix
-EVAL_FORCE_RERUN=1 EVAL_MODELS="ollama:deepseek-v4-flash:cloud" \
+EVAL_FORCE_RERUN=1 EVAL_MODELS="ollama:deepseek-v4-pro:cloud" \
   ./venv/bin/python -m tests.eval.run_matrix   # single-model regression check
 ```
 
@@ -247,10 +247,10 @@ The eval harness scores models against the fixed `netbox-benchmark-v2` dataset
 ## 🤖 Supported Models
 
 Selected via `OLLAMA_MODEL` (or `--model`). Benchmarked in the 10-model cloud sweep:
-- **deepseek-v4-flash:cloud** — default; matches `pro` quality at ~36% lower latency
-- **deepseek-v4-pro:cloud** — 1.6T frontier MoE
-- **glm-5:cloud** — fastest in the matrix (LangChain's DeepAgents reference model)
+- **deepseek-v4-pro:cloud** — default; 1.6T frontier MoE
 - **kimi-k2.6:cloud**, **minimax-m3:cloud**, **nemotron-3-ultra:cloud** — other frontier options
+- Retired by Ollama Cloud (HTTP 410): **deepseek-v4-flash:cloud** (the previous default,
+  2026-09-25), **qwen3.5:397b-cloud** (2026-09-25), **glm-5:cloud** (2026-07-15)
 - Local models (Ollama / llama.cpp): **qwen2.5:32b**, **gpt-oss:20b**, etc. — viable but the
   matrix shows frontier models are needed for the hardest multi-aspect queries.
 

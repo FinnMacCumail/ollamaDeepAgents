@@ -26,9 +26,9 @@ Usage:
     # smoke run, one model, whatever is currently in dataset_v5.py
     ./venv/bin/python -m tests.eval.run_matrix_v5
 
-    # wider sweep (see the MODEL AVAILABILITY note at the foot of this file --
-    # glm-5:cloud and gemini-3-flash-preview:cloud are RETIRED and return 410)
-    EVAL_MODELS="ollama:deepseek-v4-pro:cloud,ollama:qwen3.5:397b-cloud" \
+    # wider sweep (see the MODEL AVAILABILITY note at the foot of this file for
+    # the :cloud models that are RETIRED and return 410)
+    EVAL_MODELS="ollama:deepseek-v4-pro:cloud,ollama:kimi-k2.6:cloud" \
         ./venv/bin/python -m tests.eval.run_matrix_v5
 
     EVAL_FORCE_RERUN=1 ./venv/bin/python -m tests.eval.run_matrix_v5
@@ -66,7 +66,7 @@ from tests.eval.run_matrix_v3 import _fetch_feedback
 
 # Smoke-run default: ONE model. Override with EVAL_MODELS for a real sweep.
 _DEFAULT_V5_MODELS: list[tuple[str, str]] = [
-    ("ollama", "deepseek-v4-flash:cloud"),
+    ("ollama", "deepseek-v4-pro:cloud"),
 ]
 
 _TRACES_DIR = Path(__file__).resolve().parents[2] / "docs" / "traces"
@@ -273,20 +273,19 @@ if __name__ == "__main__":
 
 
 # ---------------------------------------------------------------------------
-# MODEL AVAILABILITY (measured 2026-09-17)
+# MODEL AVAILABILITY (measured 2026-12-08 with a one-token request each)
 #
 # `ollama list` is NOT a reliable guide for :cloud models. It still lists
 # entries whose cloud endpoint has been retired, and the run only discovers
 # this when the first example executes -- 40 minutes into a 90-item sweep.
 # Preflight any new model with a one-token invoke before committing a run.
 #
-#   RETIRED (HTTP 410, both retired 2026-07-15):
-#     glm-5:cloud
-#     gemini-3-flash-preview:cloud
+#   RETIRED (HTTP 410):
+#     glm-5:cloud, gemini-3-flash-preview:cloud      (2026-07-15; not re-tested 2026-12-08)
+#     deepseek-v4-flash:cloud, qwen3.5:397b-cloud    (2026-09-25)
 #
 #   ALIVE:
-#     deepseek-v4-flash:cloud, deepseek-v4-pro:cloud
-#     qwen3.5:397b-cloud, kimi-k2.6:cloud, minimax-m3:cloud
+#     deepseek-v4-pro:cloud, kimi-k2.6:cloud, minimax-m3:cloud
 #     nemotron-3-ultra:cloud, nemotron-3-super:cloud
 #
 # Note gpt-oss:120b-cloud is deliberately NOT used as a subject model: the
