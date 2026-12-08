@@ -35,9 +35,12 @@ from tests.eval.evaluators import ALL_EVALUATORS
 # (backend, model_name) tuples. Backend matches LLM_BACKEND env values
 # accepted by NetBoxDeepAgent: "ollama" or "llamacpp".
 #
-# Full Ollama Cloud frontier sweep (2026-06-07). Ordered for early-result
-# visibility: anchor model first, then by family for clean leaderboard
-# grouping. The 397b qwen runs last (likely slowest single model).
+# Ollama Cloud frontier sweep, originally ten models (2026-06-07). Ordered for
+# early-result visibility: anchor model first, then by family for clean
+# leaderboard grouping. Four have since been retired by Ollama Cloud (HTTP 410)
+# and are removed: glm-5 and gemini-3-flash-preview (2026-07-15),
+# deepseek-v4-flash and qwen3.5:397b (2026-09-25). The six below answered a
+# one-token request on 2026-12-08.
 # Local-model runs use `EVAL_MODELS="ollama:qwen2.5:32b-instruct-q4_K_M,..."`
 # to override; they're not in the cloud sweep default since the harness's
 # primary axis is now cross-family cloud comparison per the research doc.
@@ -48,9 +51,6 @@ DEFAULT_MODELS: list[tuple[str, str]] = [
     ("ollama", "nemotron-3-super:cloud"),           # NVIDIA Nemotron, smaller MoE
     ("ollama", "gpt-oss:120b-cloud"),               # OpenAI gpt-oss frontier
     ("ollama", "kimi-k2.6:cloud"),                  # Moonshot Kimi (family-coverage)
-    ("ollama", "glm-5:cloud"),                      # Z.ai GLM (LangChain reference baseline)
-    ("ollama", "gemini-3-flash-preview:cloud"),     # Google Gemini
-    ("ollama", "qwen3.5:397b-cloud"),               # Alibaba Qwen frontier
 ]
 
 

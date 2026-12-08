@@ -281,12 +281,12 @@ if __name__ == "__main__":
 # Preflight any new model with a one-token invoke before committing a run.
 #
 #   RETIRED (HTTP 410):
-#     glm-5:cloud, gemini-3-flash-preview:cloud      (2026-07-15; not re-tested 2026-12-08)
+#     glm-5:cloud, gemini-3-flash-preview:cloud      (2026-07-15)
 #     deepseek-v4-flash:cloud, qwen3.5:397b-cloud    (2026-09-25)
 #
 #   ALIVE:
 #     deepseek-v4-pro:cloud, kimi-k2.6:cloud, minimax-m3:cloud
-#     nemotron-3-ultra:cloud, nemotron-3-super:cloud
+#     nemotron-3-ultra:cloud, nemotron-3-super:cloud, gpt-oss:120b-cloud
 #
 # Note gpt-oss:120b-cloud is deliberately NOT used as a subject model: the
 # judge is gpt-oss:20b, so scoring it would be same-family self-judgement,
