@@ -11,12 +11,16 @@ answers natural-language questions against NetBox data while working around the 
 server's strict filter constraints that cause failures in naive implementations.
 
 Inference runs through one of two interchangeable backends (one-line `.env` switch):
-- **Ollama** — local models *and* Ollama Cloud frontier models (`:cloud` suffix). The current
-  production default is `deepseek-v4-flash:cloud`.
-- **llama.cpp** — OpenAI-compatible server, used for the privacy-critical / fully-local path.
+- **llama.cpp** (`LLM_BACKEND=llamacpp`) — any OpenAI-compatible local server. This is the
+  backend in day-to-day use since 2026-11-08: the Strata server on `127.0.0.1:8080` serving
+  Qwen3.8-Flash-Next (`docs/development/2026-11-08_strata-inference-server.md`).
+- **Ollama** (`LLM_BACKEND=ollama`) — local models *and* Ollama Cloud frontier models (`:cloud`
+  suffix). Its configured model is `deepseek-v4-flash:cloud`.
 
-Privacy note: the default cloud path sends queries and tool results to `ollama.com`. The
-llama.cpp backend (see `docs/setup/llamacpp.md`) is the data-never-leaves-the-box option.
+Privacy note: the Ollama Cloud path sends queries and tool results to `ollama.com`. The
+llama.cpp backend (see `docs/setup/llamacpp.md`) keeps inference on the box. LangSmith tracing
+is a separate hosted service: while it is on, queries and tool results are sent there on
+either backend.
 
 ## Before Starting Any Task
 
@@ -50,7 +54,9 @@ ollamaDeepAgents/
 │   │   ├── events.py                 # LangGraph stream -> wire chunks (text, tool_*, usage, done)
 │   │   ├── models.py                 # StreamChunk / ClientMessage / CallUsage / TurnUsage
 │   │   ├── config.py                 # WebConfig (ports, CORS); load_dotenv() first
-│   │   └── llama_status.py           # llama-server /health + /slots probe
+│   │   ├── llama_status.py           # llama-server /health + /slots probe
+│   │   ├── checkpoints.py            # SQLite checkpointer for conversation memory
+│   │   └── tracing.py                # LangSmith trace links for turns
 │   ├── agents/
 │   │   ├── netbox_agent.py           # Core agent factory + HarnessProfile (Workaround B)
 │   │   ├── ollama_config.py          # ChatOllama setup (local + :cloud)
@@ -59,36 +65,45 @@ ollamaDeepAgents/
 │   │   ├── filter_recovery.py        # FilterErrorRecoveryMiddleware + MetricsMiddleware
 │   │   └── metrics.py                # QueryMetricsMiddleware
 │   ├── tools/
-│   │   └── netbox_tools.py           # MCP client + NetBoxToolWrapper + FilterValidator
+│   │   ├── netbox_tools.py           # MCP client + NetBoxToolWrapper + FilterValidator
+│   │   ├── netbox_graphql.py         # Read-only GraphQL tools (netbox_graphql, netbox_graphql_schema)
+│   │   └── netbox_filter_index.json.gz  # Vendored OpenAPI filter index (NetBox 4.3.3)
 │   ├── skills/
-│   │   └── netbox-mcp-filters/
-│   │       ├── SKILL.md              # Runtime skill (progressive disclosure)
-│   │       └── examples.md
+│   │   ├── netbox-mcp-filters/       # Runtime skill (progressive disclosure): SKILL.md, examples.md
+│   │   └── netbox-graphql/           # When and how to use the GraphQL tools
 │   └── utils/
 │       ├── config.py                 # OllamaConfig/NetBoxConfig, load_config, load_netbox_config
+│       ├── langsmith_runs.py         # Shim over the LangSmith v2 runs API
 │       └── logging.py
 ├── tests/
 │   ├── test_filters.py               # Validator tests
 │   ├── test_netbox_integration.py    # Agent init + query tests
 │   ├── test_ollama_models.py
 │   ├── eval/                         # Model-matrix evaluation harness (LangSmith)
-│   │   ├── dataset.py                # netbox-benchmark-v2 dataset
+│   │   ├── dataset.py                # netbox-benchmark-v2 dataset (v3-v6 in dataset_v*.py)
 │   │   ├── evaluators.py             # entity_coverage, completeness_judge, tool_call_efficiency
-│   │   └── run_matrix.py             # per-model runner (EVAL_MODELS, EVAL_FORCE_RERUN)
+│   │   ├── run_matrix.py             # per-model runner (EVAL_MODELS, EVAL_FORCE_RERUN)
+│   │   ├── run_matrix_v5.py          # 90-question v5 run on the demo instance (current benchmark)
+│   │   ├── run_matrix_v6.py          # 90-question v6 run on the imported instance (:8001)
+│   │   └── run_session.py            # multi-turn session ladder
 │   ├── spike/                        # QuickJS PTC verification spikes (1, 2, 3)
 │   ├── manual/                       # Manual test scripts
 │   └── data/
+├── scripts/                         # seed_benchmark_v5/, benchmark_v6/, import_ex_netbox/,
+│                                    # build_netbox_filter_index.py, ws_smoke.py (see scripts/README.md)
 ├── docs/                            # development/, setup/, guides/, reference/, traces/, posts/
 ├── frontend/                        # Nuxt 3 chat UI (npm run dev -> :3010); talks to src/web on :8010
 └── examples/                        # basic_usage.py, failed_query_recovery.py
 ```
 
 ### Technology Stack
-- **Framework:** DeepAgents 0.6.10 (LangChain 1.3.x + LangGraph 1.2.x)
-- **Inference:** Ollama (local + Cloud) or llama.cpp, selected via `LLM_BACKEND`
-- **Default model:** `deepseek-v4-flash:cloud` (`.env`); code fallback `gpt-oss:20b`
-- **MCP server:** NetBox MCP (stdio transport, 4 tools)
-- **Observability:** LangSmith tracing + the `tests/eval/` matrix harness
+- **Framework:** DeepAgents 0.7.5 (LangChain 1.3.x + LangGraph 1.2.x, LangSmith 0.10.x)
+- **Inference:** llama.cpp-compatible server (Strata) or Ollama (local + Cloud), selected via
+  `LLM_BACKEND`
+- **Models:** Qwen3.8-Flash-Next on the llama.cpp backend; `deepseek-v4-flash:cloud` on Ollama
+  (code fallback `gpt-oss:20b` when `OLLAMA_MODEL` is unset)
+- **Tools:** NetBox MCP server (stdio transport, 4 tools) plus two read-only GraphQL tools
+- **Observability:** LangSmith tracing + the `tests/eval/` harness (v5 and v6 benchmarks)
 - **Python:** 3.11+
 
 ## The MCP Filter Constraint (the central design problem)
@@ -110,17 +125,19 @@ The `FilterValidator` in `src/tools/netbox_tools.py` enforces this with an **all
 mirrors the MCP server's accepted suffixes exactly, and converts violations into structured
 `TOOL_VALIDATION_ERROR` messages the model can recover from (rather than opaque 400s).
 
-## Current Framework State (DeepAgents 0.6.10)
+## Current Framework State (DeepAgents 0.7.5)
 
 Two project-specific framework adaptations live in `src/agents/netbox_agent.py`:
 
 - **Workaround A — REMOVED.** The old `read_file(path=)` vs `file_path` tool-description
   override (issues #3185/#3188) is gone; the upstream bug was fixed in 0.6.
-- **Workaround B — ACTIVE.** A `HarnessProfile` registered for the `ollama` and `openai`
-  providers with `base_system_prompt=""` and `excluded_middleware={"TodoListMiddleware"}`.
-  0.6 silently appends ~9.6K chars of default system-prompt content that regresses quality on
-  negative-finding queries; Workaround B suppresses the two harmful pieces. Full rationale:
-  `docs/development/2026-06-14_deepagents-0.6-upgrade.md`.
+- **Workaround B — RECONCILED on the 0.7.5 upgrade (2026-08-11).** A `HarnessProfile` is
+  registered for the `ollama` and `openai` providers with `base_system_prompt=""` only. The
+  old `excluded_middleware={"TodoListMiddleware"}` is gone: 0.7 makes planning opt-in, and
+  0.7.x raises if an excluded middleware matches nothing. The empty base prompt is kept as a
+  safeguard (0.6 appended ~9.6K chars of default prompt content that regressed negative-finding
+  queries). Rationale: `docs/development/2026-06-14_deepagents-0.6-upgrade.md` and
+  `2026-08-11_deepagents-0.7.5-upgrade.md`.
 
 **Middleware stack** (custom, in order): `FilterErrorRecoveryMiddleware`, `MetricsMiddleware`,
 `QueryMetricsMiddleware`, plus DeepAgents' built-in `SummarizationMiddleware`.
@@ -144,9 +161,9 @@ OLLAMA_MODEL=deepseek-v4-flash:cloud     # default; gpt-oss:20b if unset
 OLLAMA_TEMPERATURE=0.0
 
 # llama.cpp backend (when LLM_BACKEND=llamacpp)
-LLAMACPP_BASE_URL=http://localhost:8080/v1
-LLAMACPP_MODEL=Qwen_Qwen3-14B-Q5_K_M.gguf
-LLAMACPP_API_KEY=sk-no-key-required
+LLAMACPP_BASE_URL=http://127.0.0.1:8080/v1
+LLAMACPP_MODEL=qwen3.8-flash-next-unsloth-ud-q4_k_xl   # must match the name the server reports
+LLAMACPP_API_KEY=your-server-key                        # Strata requires one, even locally
 
 # LangSmith tracing (never commit a real key)
 LANGCHAIN_API_KEY=lsv2_pt_xxxxxxxx
@@ -181,6 +198,8 @@ cd frontend && npm run dev
 # Model-matrix evaluation (LangSmith)
 ./venv/bin/python -m tests.eval.run_matrix
 EVAL_MODELS="ollama:glm-5:cloud,ollama:kimi-k2.6:cloud" ./venv/bin/python -m tests.eval.run_matrix
+./venv/bin/python -m tests.eval.run_matrix_v5    # 90-question benchmark, demo instance
+./venv/bin/python -m tests.eval.run_matrix_v6    # 90-question benchmark, imported instance (:8001)
 
 # Tests
 ./venv/bin/python -m pytest tests/test_netbox_integration.py
@@ -218,7 +237,7 @@ EVAL_MODELS="ollama:glm-5:cloud,ollama:kimi-k2.6:cloud" ./venv/bin/python -m tes
 - `docs/development/` — dated decision history + the running index README
 - `docs/reference/architecture.md`, `docs/reference/mcp-constraints.md`,
   `docs/reference/model-compatibility.md`
-- `docs/setup/` — ollama-cloud.md, llamacpp.md, langsmith.md
+- `docs/setup/` — ollama-cloud.md, llamacpp.md, langsmith.md, web-chat.md, netbox-ex-instance.md
 - `src/skills/README.md` — skills development guide
 
 ### External
