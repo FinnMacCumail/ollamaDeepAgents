@@ -209,9 +209,20 @@ EVAL_MODELS="ollama:glm-5:cloud,ollama:kimi-k2.6:cloud" ./venv/bin/python -m tes
 
 - Branch off `master` for non-trivial work; the recent pattern is feature branch → `--no-ff`
   merge → delete branch (see `git log`).
-- After any framework, middleware, skill, or prompt change, re-run the eval harness against at
-  least `deepseek-v4-flash:cloud` (`EVAL_FORCE_RERUN=1` bypasses skip-completed) and compare
-  against the `netbox-benchmark-v2` baseline before merging.
+- After any framework, middleware, skill, or prompt change, re-run `netbox-benchmark-v5` on
+  the local model before merging, and compare against the most recent full v5 run recorded in
+  `docs/traces/` (2026-11-10 envelope run at the time of writing: correctness 0.961, agent time
+  8,060 s):
+  ```bash
+  EVAL_MODELS="llamacpp:<LLAMACPP_MODEL from .env>" EVAL_VARIANT=<short-name> EVAL_FORCE_RERUN=1 \
+    ./venv/bin/python -m tests.eval.run_matrix_v5
+  ```
+  - `EVAL_MODELS` is required: the runner's built-in default is `deepseek-v4-flash:cloud`,
+    which Ollama Cloud retired (HTTP 410).
+  - v5 is scored against the demo instance, so `NETBOX_URL` must point at `:8000`, not the
+    imported instance on `:8001` (that one has its own set, `run_matrix_v6`).
+  - The runner takes no arguments: any invocation, including `--help`, starts a real run.
+  - Quote agent time, not wall time (the judge model runs on CPU).
 - Record non-obvious architectural decisions in a dated `docs/development/` note and add a line
   to `docs/development/README.md`.
 
