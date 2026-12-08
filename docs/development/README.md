@@ -78,6 +78,9 @@ This directory contains:
 ### [2026-10-20: OpenAPI schema driven filter validation (research)](2026-10-20_openapi-schema-driven-filter-validation.md)
 **Research report (four notes + prototype replay in `2026-10-20_openapi-validation-notes/`):** should the validator check filter keys against NetBox's OpenAPI schema? Yes, as layers in front of the hand rules: 54 true catches, 0 false positives on 1,237 recorded calls; graphql-core `validate` reproduces NetBox's messages; found that JSON null never reached NetBox and that `__regex` is silently ignored on 4.3.3.
 
+### [2026-10-20: Draft upstream reports for the NetBox MCP server (not filed)](2026-10-20_upstream-issues-draft.md)
+**Three defects found here, each verified live on NetBox 4.3.3 and carried as a local patch, written up as issue reports for `netboxlabs/netbox-mcp-server`:** `null` filter values dropped on the wire, the change-log `action` docstring verbs, and the search tool's default object types. Not yet filed; check the upstream tracker again first.
+
 ### [2026-10-19: The search tool could not see tenants, and a count question fetched the children](2026-10-19_search-cannot-see-tenants.md)
 **Correction (MCP server search defaults + skill + prompt):** a 377 s / 9-call web-chat turn traced to `netbox_search_objects` returning eight empty lists for a tenant name (tenants were not in its default types), then two 73 KB / 46 KB child fetches where one role-filtered device query with `power_outlet_count` (2.7 KB) answers the question.
 **Key points:**
@@ -207,6 +210,9 @@ This directory contains:
 - 23/23 new unit tests pass; regression-neutral (same 7 pre-existing integration failures with/without the change).
 **Not done (PRP 2):** routing skill + GraphQL-vs-MCP A/B on `netbox-benchmark-v3`. No performance claim yet.
 
+### [2026-06-22: Multi-repo update plan — rtf-research × deepagents × ollamaDeepAgents](2026-06-22_multi-repo-update-plan.md)
+**Coordination plan for publishing this project's work as the next chapter of the RTF AI research programme across three repositories.** Per-repo execution details live in each repository's own commits.
+
 ### [2026-06-14: DeepAgents 0.5.6 → 0.6.10 Upgrade](2026-06-14_deepagents-0.6-upgrade.md)
 **Execution:** First Tier 2 item from the LangSmith eval research executed. Upgrades `deepagents` from 0.5.6 → 0.6.10 (also bumps langchain 1.2.17→1.3.9, langgraph 1.1.10→1.2.5, langsmith 0.8.0→0.8.15).
 **Key findings:**
@@ -290,68 +296,111 @@ Original feature specification and architecture planning:
 
 ## Development Timeline
 
+Newest first. Every dated note in this directory has a row.
+
 | Date | Topic | Document |
 |------|-------|----------|
-| 2026-09-21 | Week in review — v5 benchmark & local frontier inference | [2026-09-21_week-in-review-v5-benchmark-and-local-inference.md](2026-09-21_week-in-review-v5-benchmark-and-local-inference.md) |
+| 2026-12-07 | LangSmith SmithDB migration: v2 runs API shim | [2026-12-07_langsmith-smithdb-migration.md](2026-12-07_langsmith-smithdb-migration.md) |
+| 2026-12-06 | netbox-benchmark-v6 over the imported instance | [2026-12-06_benchmark-v6-imported-instance.md](2026-12-06_benchmark-v6-imported-instance.md) |
+| 2026-11-29 | Importing three NetBox CSV exports into a second instance | [2026-11-29_ex-netbox-import.md](2026-11-29_ex-netbox-import.md) |
+| 2026-11-23 | Web chat UI refresh | [2026-11-23_web-chat-ui.md](2026-11-23_web-chat-ui.md) |
+| 2026-11-23 | NetBox Platform MCP plan: built, designed, parked | [2026-11-23_netbox-platform-mcp-plan.md](2026-11-23_netbox-platform-mcp-plan.md) |
+| 2026-11-09 | Result envelope with a silently-unfiltered detector | [2026-11-09_result-envelope.md](2026-11-09_result-envelope.md) |
+| 2026-11-08 | Strata as the inference server | [2026-11-08_strata-inference-server.md](2026-11-08_strata-inference-server.md) |
+| 2026-10-20 | Schema-driven filter validation, implemented | [2026-10-20_schema-validation-implemented.md](2026-10-20_schema-validation-implemented.md) |
+| 2026-10-20 | OpenAPI schema driven filter validation (research) | [2026-10-20_openapi-schema-driven-filter-validation.md](2026-10-20_openapi-schema-driven-filter-validation.md) |
+| 2026-10-20 | Draft upstream reports for the NetBox MCP server (not filed) | [2026-10-20_upstream-issues-draft.md](2026-10-20_upstream-issues-draft.md) |
+| 2026-10-19 | Search tool could not see tenants | [2026-10-19_search-cannot-see-tenants.md](2026-10-19_search-cannot-see-tenants.md) |
+| 2026-10-18 | After `__in`: four more filters NetBox ignores, inverts or rejects | [2026-10-18_filter-naming-after-in.md](2026-10-18_filter-naming-after-in.md) |
+| 2026-10-17 | MoE expert cache A/B and server switch | [2026-10-17_moe-cache-ab-and-server-switch.md](2026-10-17_moe-cache-ab-and-server-switch.md) |
+| 2026-10-17 | MoE offloading research | [2026-10-17_moe-offloading-research.md](2026-10-17_moe-offloading-research.md) |
+| 2026-10-06 | `__in` is silently ignored by NetBox | [2026-10-06_in-lookup-silently-ignored.md](2026-10-06_in-lookup-silently-ignored.md) |
+| 2026-10-05 | Web chat persistence: SQLite checkpoints, cancel rollback | [2026-10-05_web-chat-persistence.md](2026-10-05_web-chat-persistence.md) |
+| 2026-09-28 | Web chat: FastAPI + Nuxt over the local agent | [2026-09-28_web-chat.md](2026-09-28_web-chat.md) |
+| 2026-09-21 | Week in review: v5 benchmark and local frontier inference | [2026-09-21_week-in-review-v5-benchmark-and-local-inference.md](2026-09-21_week-in-review-v5-benchmark-and-local-inference.md) |
 | 2026-09-16 | v5 question authoring plan | [2026-09-16_v5-question-authoring-plan.md](2026-09-16_v5-question-authoring-plan.md) |
-| 2026-08-10 | LangChain ecosystem vs NetBox Cloud Platform MCP | [2026-08-10_langchain-ecosystem-vs-netbox-cloud-platform.md](2026-08-10_langchain-ecosystem-vs-netbox-cloud-platform.md) |
-| 2026-07-20 | NetBox GraphQL read tool (PRP 1) | [2026-07-20_netbox-graphql-read-tool.md](2026-07-20_netbox-graphql-read-tool.md) |
-| 2026-06-15 | QuickJS PTC spikes — decision: defer | [2026-06-03_quickjs-code-interpreter-research.md](2026-06-03_quickjs-code-interpreter-research.md) |
-| 2026-09-15 | NetBox data enrichment for v5 — research | [2026-09-15_netbox-v5-data-enrichment-research.md](2026-09-15_netbox-v5-data-enrichment-research.md) |
+| 2026-09-15 | NetBox data enrichment for v5 (research) | [2026-09-15_netbox-v5-data-enrichment-research.md](2026-09-15_netbox-v5-data-enrichment-research.md) |
 | 2026-09-15 | netbox-benchmark-v5 dataset expansion design | [2026-09-15_netbox-benchmark-v5-expansion-design.md](2026-09-15_netbox-benchmark-v5-expansion-design.md) |
 | 2026-08-11 | DeepAgents 0.6.10 → 0.7.5 upgrade | [2026-08-11_deepagents-0.7.5-upgrade.md](2026-08-11_deepagents-0.7.5-upgrade.md) |
+| 2026-08-10 | LangChain ecosystem vs NetBox Cloud Platform MCP | [2026-08-10_langchain-ecosystem-vs-netbox-cloud-platform.md](2026-08-10_langchain-ecosystem-vs-netbox-cloud-platform.md) |
+| 2026-07-20 | NetBox GraphQL read tool (PRP 1) | [2026-07-20_netbox-graphql-read-tool.md](2026-07-20_netbox-graphql-read-tool.md) |
+| 2026-06-22 | Multi-repo update plan (rtf-research, deepagents, this repo) | [2026-06-22_multi-repo-update-plan.md](2026-06-22_multi-repo-update-plan.md) |
+| 2026-06-15 | QuickJS code-interpreter spikes, decision: defer | [2026-06-03_quickjs-code-interpreter-research.md](2026-06-03_quickjs-code-interpreter-research.md) |
 | 2026-06-14 | DeepAgents 0.5.6 → 0.6.10 upgrade | [2026-06-14_deepagents-0.6-upgrade.md](2026-06-14_deepagents-0.6-upgrade.md) |
 | 2026-06-08 | Self-hosting GPU rental research | [2026-06-08_self-hosting-gpu-rental-research.md](2026-06-08_self-hosting-gpu-rental-research.md) |
 | 2026-06-03 | QuickJS code interpreter middleware research | [2026-06-03_quickjs-code-interpreter-research.md](2026-06-03_quickjs-code-interpreter-research.md) |
-| 2026-06-03 | LangSmith eval research & model-matrix plan | [2026-06-03_langsmith-evaluation-research.md](2026-06-03_langsmith-evaluation-research.md) |
+| 2026-06-03 | LangSmith eval research and model-matrix plan | [2026-06-03_langsmith-evaluation-research.md](2026-06-03_langsmith-evaluation-research.md) |
 | 2026-05-05 | Claude SDK comparison | [2026-05-05_claude-sdk-comparison.md](2026-05-05_claude-sdk-comparison.md) |
 | 2026-05-04 | Streaming output fix | [2026-05-04_streaming-fix.md](2026-05-04_streaming-fix.md) |
-| 2026-02-09 | Tool wrapper & model testing | [2026-02-09_session-summary.md](2026-02-09_session-summary.md) |
+| 2026-02-09 | Tool wrapper and model testing | [2026-02-09_session-summary.md](2026-02-09_session-summary.md) |
 | Initial | Project planning | [initial-planning.md](initial-planning.md) |
 
 ## Key Learnings
 
-### Framework Integration
+A digest of the notes above as of 2026-12-08. Each point names the note that holds the evidence.
 
-**DeepAgents 0.5.6 vs 0.3.12:**
-- Significant improvements in summarization
-- Better async support
-- More reliable streaming
-- Worth upgrading
+### Framework (DeepAgents, LangChain, LangSmith)
 
-**llama.cpp vs Ollama:**
-- llama.cpp: Better for production (more control)
-- Ollama: Easier for development (simpler setup)
-- Both work well with OpenAI-compatible API
+- **The app runs DeepAgents 0.7.5.** Framework defaults are written for large cloud models: on
+  0.6 the default system-prompt content regressed negative-finding answers, so the base prompt
+  is kept empty through a `HarnessProfile` (2026-06-14, 2026-08-11).
+- **Code execution by the model is deferred.** The mechanism works, but the model never used it
+  and its presence made the test query 13.7 % slower. Conditions for a re-test are recorded
+  (2026-06-03, 2026-11-23 plan).
+- **Conversation memory is a LangGraph checkpointer:** in-memory for the CLI and evals, SQLite
+  for the web chat so threads survive a restart (2026-10-05).
+- **LangSmith is used for tracing and for scoring benchmark runs.** Run reads go through a shim
+  over the v2 runs API (2026-12-07).
 
-### Performance Patterns
+### Local inference
 
-**Typical Query Flow:**
-1. LLM Call 1: Tool selection (~20s)
-2. Tool Execution: NetBox MCP (~1-2s)
-3. LLM Call 2: Response formatting (~13-20s)
+- **A 176B model answers the benchmark locally.** Capability stopped being the constraint in
+  September; time per run is (2026-09-21).
+- **The inference server matters as much as the model.** Same weights on Strata: 1.67× faster
+  agent time, 33.9 → 19.2 s per model call, correctness unchanged or better (2026-11-08).
+- **Prefill dominates, not decode.** About 98 % of a turn's wall time is inside the model and
+  about 85 % of prompt tokens are cache-served, so offloading tricks that speed up decode buy
+  little. NUMA pinning and pinned-RAM loading paid off; the MoE expert cache did not
+  (2026-10-17, both notes).
 
-**Optimization Opportunities:**
-- Prompt caching saves ~20K tokens per query
-- Smaller models for simple queries
-- GPU acceleration for faster inference
+### Performance patterns
 
-### Common Issues
+- **Each tool call is a model turn that re-reads the context.** NetBox answers in under 100 ms;
+  the cost is the number of round trips and the size of what comes back (2026-11-23 plan).
+- **A one-line header on every list result paid for itself many times over:** about 8k tokens
+  of headers saved about 520k across a 90-question run, because the model stopped re-querying
+  for counts (2026-11-09).
+- **Check what the model actually receives.** Tool results were reaching it twice (2.4× across
+  a run) until the wrapper was fixed (2026-10-20, implemented).
+- **Composite reads are the next lever,** designed and unbuilt: one call that runs a short
+  sequence and returns a summary (2026-11-23 plan).
 
-**Filter Constraints:**
-- Django ORM patterns don't work
-- Multi-hop relationships require two-step queries
-- Skills system provides automatic recovery
+### NetBox filters
 
-**Streaming:**
-- `stream_mode="values"` shows all internal state
-- Filter message types before yielding to users
-- Preserves full tracing in LangSmith
+- **NetBox ignores what it does not recognise and returns everything.** `__in`,
+  `<relation>__empty`, `within` on addresses and `__regex` on 4.3.3 all return the unfiltered
+  set with HTTP 200 (2026-10-06, 2026-10-18).
+- **Reject before the request, with the working form in the message.** Filter names and enum
+  values are checked against a vendored index of NetBox's OpenAPI schema: 52 of 52 unknown-key
+  calls caught, 0 false positives, on 1,237 recorded calls (2026-10-20).
+- **"No X assigned" is `{"<x>_id": None}` only,** and JSON null was being dropped on the wire
+  until it was normalised (2026-10-18, 2026-10-20).
+- **The search tool's default object types decide what a name lookup can find.** Tenants were
+  not among them (2026-10-19).
+- **Read-only is enforced by the token,** not only by tool design (2026-09-21).
 
-**Model Selection:**
-- 7B models: Fast but lower quality
-- 14B models: Best balance
-- 32B+ models: Best quality, slower
+### Evaluation
+
+- **Saturation is a property of the models tested, not of the questions.** A set three models
+  tie on can still separate a fourth (2026-09-21).
+- **An ambiguous reference answer is more dangerous than a wrong one:** a factual audit found
+  no errors and still missed three wordings that penalised correct answers (2026-09-21).
+- **Quote agent time, not wall time.** The judge model runs on CPU while the local model holds
+  the GPUs (2026-11-08).
+- **A benchmark every question of which passes is a regression floor, not a discriminator**
+  (2026-12-06).
+- **Imported data can be internally consistent and still not real.** In the second instance
+  port kinds, device heights and address interfaces are inferred (2026-11-29).
 
 ## Contributing
 
@@ -427,4 +476,4 @@ Currently active documents stay here for easy reference.
 ---
 
 **Maintained by:** Development team
-**Last Updated:** 2026-09-21
+**Last Updated:** 2026-12-08
